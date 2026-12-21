@@ -1,59 +1,55 @@
 ---
 name: pdf-to-click-read
-description: Cross-platform (macOS & Windows) skill to convert digital or scanned PDF textbooks, picture books, and readers into interactive click-to-read HTML webpages using PyMuPDF + RapidOCR (PaddleOCR PP-OCRv4), with word-level tap-to-define popovers, synchronized word-by-word highlighting, bilingual narration, spread view, and Web Speech / edge-tts / Kokoro TTS. Use when the user asks to turn a PDF into a click-to-read webpage, interactive picture book, point-and-read e-book, or "PDF 转点读网页".
+description: Turn any digital or scanned PDF (picture books, textbooks, English readers) into a click-to-read interactive HTML webpage with zero technical effort from the user. Works on both macOS and Windows via PyMuPDF + RapidOCR (PaddleOCR PP-OCRv4), supporting tap-to-read sentences, tap-to-define English words, bilingual narration, and two-page spread view. Use whenever the user sends a PDF and asks to make a click-to-read webpage, point-and-read e-book, interactive picture book, or "把 PDF 做成点读网页".
 ---
 
-# PDF to Click-to-Read Webpage v2.0 (`pdf-to-click-read`)
+# PDF 转点读网页（AI 全自动傻瓜化执行指南）
 
-跨平台支持 **macOS 与 Windows**（纯 Python Wheel，无需安装 Poppler 或 Tesseract），采用 **PyMuPDF + RapidOCR（PaddleOCR PP-OCRv4）** 双路管线，将电子 PDF 或扫描件绘本转为词/句双层热区互动点读网页。
+## 核心原则（Agent 必须遵守）
 
-## 环境准备（macOS & Windows 通用）
+- **零门槛托管**：绝不要求用户自己敲命令、装依赖或手写 JSON 配置文件。用户只需提供 PDF（以及自然语言偏好），其余一切由你自动完成。
+- **跨平台自适应**：自动适配当前系统（macOS 或 Windows）。优先使用 `uv run`（自动管理隔离环境）；若无 `uv`，回退到 `python3`（macOS）或 `py`（Windows）。
+- **说人话交付**：回复只给文件路径、网页亮点和极简操作说明（双击即可打开），不要用命令行细节打扰用户。
 
-内置 PEP 723 依赖声明，**推荐直接用 `uv run`**（macOS: `brew install uv`；Windows PowerShell: `winget install astral-sh.uv`）：
+## 全自动执行流程
 
+收到用户的 PDF 文件路径后，按以下步骤静默完成：
+
+### 1. 判断用户意图并自动选择默认配置
+- **输出位置**：默认放在原 PDF 同目录下，命名为 `<原文件名>-点读版.html`（页数 >15 页或含离线音频时自动加 `--external-assets`，保持打开流畅）。
+- **页面布局**：绘本、教材或用户提到「iPad / 双页 / 翻书」时，自动加 `--spread`。
+- **热区粒度**：绘本对话、单词卡或按行排版加 `--granularity line`；一般教材/读物默认 `sentence`。
+- **发声引擎**：
+  - 默认用 `--tts web`（秒出单文件 HTML，双击就能读）；
+  - 若用户提到「手机/微信打开」「真人/好听的声音」「逐词卡拉 OK 高亮」「离线音频」，自动改用 `uv run --with edge-tts ... --tts edge`（搭配 `--external-assets`）。
+
+### 2. 处理扫描件 / 绘本图片 PDF
+- 直接运行转换脚本时带 `--ocr auto`；若探测到任何页面缺少原生文字层（扫描件/绘本），**立即自动附加 `--with rapidocr-onnxruntime`** 重跑（内置 PaddleOCR PP-OCRv4，macOS 与 Windows 均自动免配置生效，绝不让用户装 Poppler 或 Tesseract）。
+
+### 3. 自动补全双语翻译与点词词典（当用户需要中文意思 / 双语朗读时）
+当 PDF 为英文内容，且用户提到「点单词看中文」「中文翻译」「双语朗读」「儿童绘本」时，**由你自动翻译，禁止让用户手写 JSON**：
+1. 先运行提取命令拿到全书句子与生词清单：
+   ```bash
+   uv run --with rapidocr-onnxruntime scripts/build_click_read.py "<PDF路径>" --extract-text-only "<临时目录>/extracted.json"
+   ```
+2. 读取 `extracted.json`，直接为你提取的句子撰写自然准确的中文译文，为主要英文单词生成音标与简明中文释义，写入 `<临时目录>/translations.json`：
+   ```json
+   {
+     "glossary": { "morning": { "phonetic": "/ˈmɔːrnɪŋ/", "meaning": "n. 早晨" } },
+     "sentences": { "Good morning!": "早上好！" }
+   }
+   ```
+3. 生成最终点读网页时传入 `--translations-json "<临时目录>/translations.json"`（若使用 `--tts edge` 且用户需要双语朗读，同步加 `--bilingual`）。
+
+### 4. 生成并自动质检
 ```bash
-# 电子 PDF（默认 Web Speech API 单文件 HTML）
-uv run scripts/build_click_read.py book.pdf -o reader.html --title "书名"
-
-# 扫描件 / 绘本 PDF（自动回退 RapidOCR PP-OCRv4，无需系统 OCR 软件）
-uv run --with rapidocr-onnxruntime scripts/build_click_read.py scanned.pdf -o reader.html --ocr auto
+uv run [--with rapidocr-onnxruntime] [--with edge-tts] scripts/build_click_read.py "<PDF路径>" -o "<输出.html>" --title "<书名>" [自动选定的参数]
+python3 scripts/validate_reader.py "<输出.html>"   # Windows 用 py scripts/validate_reader.py "<输出.html>"
 ```
+确认校验输出 `PASSED (0 错误)` 后再交付；如开启了临时目录，顺手清理临时 `extracted.json` / `translations.json`。
 
-## 进阶能力工作流
-
-### 1. 词级点读查词 + 双语朗读（`--translations-json`）
-
-如需点单词弹中文释义或「先英后中」双语朗读，先生成 `translations.json`：
-
-```json
-{
-  "glossary": {
-    "morning": { "phonetic": "/ˈmɔːrnɪŋ/", "meaning": "n. 早晨" }
-  },
-  "sentences": {
-    "Good morning, Emma!": "早上好，艾玛！"
-  }
-}
-```
-
-然后传入 `--translations-json translations.json`（搭配 `--spread` 可在宽屏/平板默认开启双页跨页翻书）。
-
-### 2. 高拟真离线音频 + 逐词卡拉 OK 时间轴高亮
-
-```bash
-# Microsoft Edge 神经语音（自动提取 WordBoundary 毫秒时间轴，支持 --bilingual 双语音频）
-uv run --with edge-tts scripts/build_click_read.py book.pdf -o dist/index.html \
-  --tts edge --voice en-US-AriaNeural --translations-json translations.json --bilingual --external-assets
-
-# 自建 OpenAI 兼容 Kokoro TTS 服务
-uv run scripts/build_click_read.py book.pdf -o dist/index.html \
-  --tts kokoro --kokoro-url http://127.0.0.1:8880/v1/audio/speech --voice af_heart --external-assets
-```
-
-### 3. 自动化质量校验（交付前必跑）
-
-```bash
-python3 scripts/validate_reader.py reader.html   # Windows 可用 py scripts/validate_reader.py reader.html
-```
-
-校验 Schema、图片/音频资源完整性、所有句框与词框坐标范围及时间戳单调性；确认 `PASSED (0 错误)` 后汇报输出路径与操作说明（点句/点词切换、`Space` 播放、`←/→` 翻页、`D` 双页切换、`H` 热区框、`R` 重读）。
+### 5. 通俗交付话术
+只告诉用户三件事：
+1. 生成好的点读网页路径（可直接双击浏览器打开）；
+2. 包含的功能（共几页、已自动支持点句/点词查中文/双语朗读/双页翻书等）；
+3. 3 个顺手操作：点击文字朗读、右上角切「点句 / 点词」与「双页」、空格键播放/方向键翻页。

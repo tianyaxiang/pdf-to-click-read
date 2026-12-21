@@ -682,6 +682,7 @@ def main() -> None:
     parser.add_argument("--spread", action="store_true", help="桌面/横屏默认开启双页跨页翻书视图")
     parser.add_argument("--external-assets", action="store_true", help="将图片与音频输出到同级 *_assets 目录")
     parser.add_argument("--export-pages-only", type=Path, default=None, help="仅导出各页 PNG 到指定目录")
+    parser.add_argument("--extract-text-only", type=Path, default=None, help="仅提取句子与去重英文词清单到 JSON（供 AI 自动翻译生成 translations.json）")
     args = parser.parse_args()
 
     if not args.pdf.exists():
@@ -700,6 +701,39 @@ def main() -> None:
             img_bytes, _, _, _, _ = render_page_image(doc[p_idx], args.dpi, "png")
             (args.export_pages_only / f"page-{p_idx + 1:03d}.png").write_bytes(img_bytes)
         print(f"已导出 {len(page_indices)} 页 PNG 至 {args.export_pages_only}")
+        return
+
+    if args.extract_text_only:
+        ocr_engine_tmp = OCREngine(args.ocr_engine)
+        sentences_out: list[dict[str, Any]] = []
+        unique_words: list[str] = []
+        seen_words: set[str] = set()
+        gid = 1
+        for p_idx in page_indices:
+            page = doc[p_idx]
+            pno = p_idx + 1
+            regs = [] if args.ocr == "always" else extract_native_page_regions(page, args.granularity, args.lang)
+            if not regs and args.ocr in ("auto", "always"):
+                ocr_png, _, _, ow, oh = render_page_image(page, max(args.dpi, 200), "png")
+                try:
+                    ocr_lines = ocr_engine_tmp.recognize_lines(ocr_png, ow, oh)
+                    regs = group_lines_to_regions(ocr_lines, None, float(ow), float(oh), args.granularity, args.lang)
+                except RuntimeError as e:
+                    print(f"  [提示] 第 {pno} 页需要 OCR：{e}")
+            for r in regs:
+                sentences_out.append({"id": f"r{gid}", "page": pno, "lang": r["lang"], "text": r["text"]})
+                gid += 1
+                for w in r.get("words") or []:
+                    cw = w.get("clean", "")
+                    if cw and re.match(r"^[a-z]{2,}$", cw) and cw not in seen_words:
+                        seen_words.add(cw)
+                        unique_words.append(cw)
+        args.extract_text_only.parent.mkdir(parents=True, exist_ok=True)
+        args.extract_text_only.write_text(
+            json.dumps({"sentences": sentences_out, "english_words": unique_words}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        print(f"已提取 {len(sentences_out)} 个句子与 {len(unique_words)} 个不重复英文词 -> {args.extract_text_only}")
         return
 
     output_html = args.output or args.pdf.with_name(f"{args.pdf.stem}-reader.html")
