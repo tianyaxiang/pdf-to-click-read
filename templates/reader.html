@@ -3,23 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>__BOOK_TITLE__ · 点读网页</title>
+  <title>__BOOK_TITLE__ · 互动点读</title>
   <style>
     :root {
-      --bg: #f6f6f7;
+      --bg: #f5f5f6;
       --surface: #ffffff;
       --border: #e4e4e7;
       --text: #18181b;
       --muted: #71717a;
-      --accent: #4f46e5;
-      --accent-soft: rgba(79, 70, 229, 0.14);
-      --active-bg: rgba(245, 158, 11, 0.24);
-      --active-border: #d97706;
+      --accent: #18181b;
+      --sent-hint: rgba(79, 70, 229, 0.05);
+      --sent-hint-border: rgba(79, 70, 229, 0.24);
+      --sent-hover: rgba(79, 70, 229, 0.12);
+      --sent-active-bg: rgba(245, 158, 11, 0.16);
+      --sent-active-border: rgba(217, 119, 6, 0.65);
+      --word-active-bg: rgba(245, 158, 11, 0.45);
+      --word-active-border: #d97706;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
       background: var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
@@ -32,169 +36,200 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 18px;
+      gap: 8px;
+      padding: 9px 16px;
       background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      background: #18181b;
-      flex-shrink: 0;
-    }
-    .brand-title {
-      font-size: 14px;
-      font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 240px;
-    }
-    .brand-meta {
-      font-size: 12px;
-      color: var(--muted);
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-mark {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: #18181b; color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; flex-shrink: 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
+    .brand-title {
+      font-size: 14px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px;
+    }
+    .brand-meta {
+      font-size: 11.5px; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .seg {
+      display: inline-flex; align-items: center;
+      background: #f4f4f5; border: 1px solid var(--border); border-radius: 7px; padding: 2px;
+    }
+    .seg button {
+      height: 26px; padding: 0 9px; border: 0; border-radius: 5px;
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.12s ease;
+    }
+    .seg button.active {
+      background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,0.06);
     }
     .btn, .select {
-      height: 32px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 0 10px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
+      height: 30px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      font-size: 12px; font-weight: 500; padding: 0 9px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
       transition: all 0.14s ease;
     }
     .btn:hover, .select:hover { border-color: #a1a1aa; background: #fafafa; }
     .btn.primary { background: #18181b; color: #fff; border-color: #18181b; }
     .btn.primary:hover { background: #27272a; }
     .btn.active { background: #18181b; color: #fff; border-color: #18181b; }
-    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+    .sep { width: 1px; height: 16px; background: var(--border); margin: 0 1px; }
     .page-indicator {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
-      color: var(--muted);
-      padding: 0 4px;
+      font-size: 12px; color: var(--muted); padding: 0 4px;
+      font-variant-numeric: tabular-nums;
     }
     .stage {
-      max-width: 1120px;
+      max-width: 1440px;
       margin: 0 auto;
-      padding: 20px 16px 110px;
+      padding: 18px 16px 125px;
       display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
+      justify-content: center;
+      touch-action: pan-y;
+    }
+    .spread {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 14px;
+      width: 100%;
     }
     .page-card {
       position: relative;
       background: #fff;
       border: 1px solid var(--border);
       border-radius: 10px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
       overflow: hidden;
       width: 100%;
-      max-width: calc(780px * var(--zoom, 1));
+      max-width: calc(760px * var(--zoom, 1));
       transition: max-width 0.15s ease;
     }
+    .spread.is-spread .page-card {
+      max-width: calc(580px * var(--zoom, 1));
+    }
+    .page-badge {
+      position: absolute; right: 10px; top: 10px; z-index: 6;
+      background: rgba(24, 24, 27, 0.68); color: #fff;
+      font-size: 11px; font-family: ui-monospace, monospace;
+      padding: 2px 7px; border-radius: 999px; pointer-events: none;
+    }
     .page-img {
-      display: block;
-      width: 100%;
-      height: auto;
-      user-select: none;
-      -webkit-user-drag: none;
+      display: block; width: 100%; height: auto;
+      user-select: none; -webkit-user-drag: none;
     }
-    .hotspot-layer {
-      position: absolute;
-      inset: 0;
-    }
+    .hotspot-layer { position: absolute; inset: 0; z-index: 4; }
+    .word-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+    body.tap-word .word-layer { pointer-events: auto; }
+    body.tap-word .hotspot-layer { pointer-events: none; }
+
     .hotspot-rect {
-      position: absolute;
-      border-radius: 4px;
-      cursor: pointer;
-      background: transparent;
-      border: 1px solid transparent;
-      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      position: absolute; border-radius: 4px; cursor: pointer;
+      background: transparent; border: 1px solid transparent;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
-    body.show-hints .hotspot-rect {
-      background: rgba(79, 70, 229, 0.055);
-      border-color: rgba(79, 70, 229, 0.25);
+    body.show-hints:not(.tap-word) .hotspot-rect {
+      background: var(--sent-hint); border-color: var(--sent-hint-border);
     }
     .hotspot-rect.hovered {
-      background: var(--accent-soft) !important;
-      border-color: rgba(79, 70, 229, 0.65) !important;
+      background: var(--sent-hover) !important;
+      border-color: rgba(79, 70, 229, 0.6) !important;
     }
     .hotspot-rect.playing {
-      background: var(--active-bg) !important;
-      border-color: var(--active-border) !important;
-      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2);
+      background: var(--sent-active-bg) !important;
+      border-color: var(--sent-active-border) !important;
     }
-    .subtitle-bar {
+
+    .word-rect {
+      position: absolute; border-radius: 3px;
+      background: transparent; border: 1px solid transparent;
+      transition: background 0.08s ease, border-color 0.08s ease;
+    }
+    body.tap-word .word-rect { cursor: pointer; }
+    body.tap-word.show-hints .word-rect {
+      background: rgba(79, 70, 229, 0.05);
+      border-color: rgba(79, 70, 229, 0.22);
+    }
+    body.tap-word .word-rect:hover {
+      background: rgba(79, 70, 229, 0.22) !important;
+      border-color: rgba(79, 70, 229, 0.7) !important;
+    }
+    .word-rect.word-active {
+      background: var(--word-active-bg) !important;
+      border-color: var(--word-active-border) !important;
+      box-shadow: 0 0 0 1.5px rgba(217, 119, 6, 0.28);
+    }
+
+    /* 词旁释义浮窗 */
+    .word-popover {
       position: fixed;
-      left: 50%;
-      bottom: 16px;
-      transform: translateX(-50%);
-      z-index: 40;
-      width: min(820px, calc(100vw - 24px));
-      background: rgba(24, 24, 27, 0.94);
+      z-index: 60;
+      min-width: 210px;
+      max-width: 300px;
+      background: #18181b;
       color: #fafafa;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      display: none;
+    }
+    .word-popover.open { display: block; }
+    .wp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .wp-word { font-size: 15px; font-weight: 600; color: #fff; }
+    .wp-phonetic { font-size: 11.5px; color: #a1a1aa; font-family: ui-monospace, monospace; }
+    .wp-meaning { margin-top: 6px; font-size: 13px; color: #e4e4e7; line-height: 1.5; }
+    .wp-actions { margin-top: 8px; display: flex; gap: 6px; }
+    .wp-btn {
+      height: 25px; padding: 0 8px; border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 11.5px; cursor: pointer;
+    }
+    .wp-btn:hover { background: rgba(255,255,255,0.18); }
+
+    /* 底部悬浮字幕控制栏 */
+    .subtitle-bar {
+      position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+      z-index: 40; width: min(880px, calc(100vw - 24px));
+      background: rgba(24, 24, 27, 0.94); color: #fafafa;
       border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px;
-      padding: 12px 16px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+      border-radius: 12px; padding: 11px 15px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
       backdrop-filter: blur(12px);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
     }
     .sub-text-wrap { min-width: 0; flex: 1; }
     .sub-label {
-      font-size: 11px;
-      color: #a1a1aa;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      margin-bottom: 3px;
+      font-size: 11px; color: #a1a1aa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 3px;
     }
-    .sub-text {
-      font-size: 14px;
-      line-height: 1.5;
-      color: #ffffff;
-      word-break: break-word;
-    }
-    .sub-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sub-text { font-size: 14px; line-height: 1.5; color: #fff; word-break: break-word; }
+    .sub-trans { margin-top: 3px; font-size: 12.5px; color: #d4d4d8; line-height: 1.45; }
+    .sub-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
     .sub-btn {
-      height: 30px;
-      padding: 0 10px;
-      border-radius: 6px;
+      height: 28px; padding: 0 9px; border-radius: 6px;
       border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08);
-      color: #fafafa;
-      font-size: 12px;
-      cursor: pointer;
+      background: rgba(255, 255, 255, 0.08); color: #fafafa;
+      font-size: 12px; cursor: pointer;
     }
-    .sub-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .sub-btn:hover { background: rgba(255, 255, 255, 0.18); }
+
+    @media (max-width: 900px) {
+      .spread.is-spread { flex-direction: column; align-items: center; }
+      .spread.is-spread .page-card { max-width: 100%; }
+    }
     @media (max-width: 640px) {
-      .topbar { padding: 8px 12px; }
+      .topbar { padding: 8px 10px; }
       .brand-meta { display: none; }
       .subtitle-bar { flex-direction: column; align-items: stretch; padding: 10px 12px; }
       .sub-actions { justify-content: flex-end; }
@@ -204,20 +239,29 @@
 <body class="show-hints">
   <header class="topbar">
     <div class="brand">
-      <div class="brand-dot"></div>
-      <div class="brand-title" id="bookTitle">__BOOK_TITLE__</div>
+      <span class="brand-mark">S</span>
+      <div class="brand-title">__BOOK_TITLE__</div>
       <div class="brand-meta" id="bookMeta"></div>
     </div>
 
     <div class="controls">
-      <button class="btn" id="prevPageBtn" title="上一页 (←)">← 上一页</button>
-      <span class="page-indicator" id="pageIndicator">1 / 1</span>
-      <button class="btn" id="nextPageBtn" title="下一页 (→)">下一页 →</button>
+      <div class="seg" title="切换点句或点词交互模式">
+        <button id="tapSentBtn" class="active">点句</button>
+        <button id="tapWordBtn">点词</button>
+      </div>
 
       <span class="sep"></span>
 
-      <button class="btn primary" id="readPageBtn" title="朗读本页 (Space)">▶ 朗读本页</button>
-      <button class="btn" id="modeBtn" title="切换单句/连读/复读模式">模式：单句</button>
+      <button class="btn" id="prevPageBtn" title="上一页 (←)">←</button>
+      <span class="page-indicator" id="pageIndicator">1 / 1</span>
+      <button class="btn" id="nextPageBtn" title="下一页 (→)">→</button>
+      <button class="btn" id="spreadBtn" title="切换单页 / 双页跨页 (D)">双页</button>
+
+      <span class="sep"></span>
+
+      <button class="btn primary" id="readPageBtn" title="朗读本页 (Space)">▶ 朗读</button>
+      <button class="btn" id="modeBtn">单句</button>
+      <button class="btn" id="bilingualBtn" style="display:none;" title="切换双语朗读">双语: 原文</button>
 
       <select class="select" id="rateSelect" title="语速">
         <option value="0.65">0.65x</option>
@@ -227,9 +271,9 @@
         <option value="1.45">1.45x</option>
       </select>
 
-      <select class="select" id="voiceSelect" title="语音音色" style="display:none;max-width:150px;"></select>
+      <select class="select" id="voiceSelect" title="语音音色" style="display:none;max-width:140px;"></select>
 
-      <button class="btn active" id="hintBtn" title="显示或隐藏可点区域边框 (H)">热区框</button>
+      <button class="btn active" id="hintBtn" title="显示/隐藏热区框 (H)">热区</button>
       <button class="btn" id="zoomOutBtn" title="缩小">－</button>
       <button class="btn" id="zoomInBtn" title="放大">＋</button>
     </div>
@@ -237,10 +281,24 @@
 
   <main class="stage" id="stage"></main>
 
-  <div class="subtitle-bar" id="subtitleBar">
+  <div class="word-popover" id="wordPopover">
+    <div class="wp-head">
+      <span class="wp-word" id="wpWord"></span>
+      <span class="wp-phonetic" id="wpPhonetic"></span>
+    </div>
+    <div class="wp-meaning" id="wpMeaning"></div>
+    <div class="wp-actions">
+      <button class="wp-btn" id="wpSpeakBtn">发音</button>
+      <button class="wp-btn" id="wpSentenceBtn">读整句</button>
+      <button class="wp-btn" id="wpCloseBtn">关闭</button>
+    </div>
+  </div>
+
+  <div class="subtitle-bar">
     <div class="sub-text-wrap">
-      <div class="sub-label" id="subLabel">点击页面上任意高亮文本区域即可朗读 · 快捷键 Space 播放 / ←→ 翻页 / R 重读</div>
+      <div class="sub-label" id="subLabel">点击句子朗读，或切到「点词」查看释义 · 快捷键 Space / ←→ / R / H / D</div>
       <div class="sub-text" id="subText">准备就绪</div>
+      <div class="sub-trans" id="subTrans" style="display:none;"></div>
     </div>
     <div class="sub-actions">
       <button class="sub-btn" id="prevSentBtn">上一句</button>
@@ -260,43 +318,64 @@
       const bookMeta = document.getElementById('bookMeta');
       const subLabel = document.getElementById('subLabel');
       const subText = document.getElementById('subText');
+      const subTrans = document.getElementById('subTrans');
       const readPageBtn = document.getElementById('readPageBtn');
       const modeBtn = document.getElementById('modeBtn');
+      const bilingualBtn = document.getElementById('bilingualBtn');
+      const spreadBtn = document.getElementById('spreadBtn');
       const rateSelect = document.getElementById('rateSelect');
       const voiceSelect = document.getElementById('voiceSelect');
       const hintBtn = document.getElementById('hintBtn');
+      const tapSentBtn = document.getElementById('tapSentBtn');
+      const tapWordBtn = document.getElementById('tapWordBtn');
+      const wordPopover = document.getElementById('wordPopover');
 
-      bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 个点读热区`;
+      bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 句 · ${book.wordCount || 0} 词`;
 
-      const MODES = [
-        { id: 'single', label: '模式：单句' },
-        { id: 'continuous', label: '模式：连读' },
-        { id: 'loop', label: '模式：复读' },
+      const PLAY_MODES = [
+        { id: 'single', label: '单句' },
+        { id: 'continuous', label: '连读' },
+        { id: 'loop', label: '复读' },
+      ];
+      const BILINGUAL_MODES = [
+        { id: 'primary', label: '双语: 原文' },
+        { id: 'both', label: '双语: 原+译' },
+        { id: 'zh', label: '双语: 仅译文' },
       ];
 
       let currentPageIdx = 0;
+      let spreadMode = Boolean(book.defaultSpread) && window.innerWidth > 900 && book.pages.length > 1;
+      let tapMode = 'sentence'; // sentence | word
+      let playModeIdx = 0;
+      let bilingualIdx = book.hasTranslations ? 1 : 0;
       let currentRegionId = null;
       let isPlaying = false;
-      let modeIdx = 0;
       let zoom = 1;
       let audioEl = new Audio();
       let voices = [];
       let playToken = 0;
+      let rafId = null;
+      let popoverCtx = null;
 
-      // 加载浏览器 Web Speech 可用音色
+      if (book.hasTranslations) {
+        bilingualBtn.style.display = 'inline-flex';
+        bilingualBtn.textContent = BILINGUAL_MODES[bilingualIdx].label;
+      }
+      spreadBtn.classList.toggle('active', spreadMode);
+
       function loadVoices() {
         if (!('speechSynthesis' in window)) return;
         voices = window.speechSynthesis.getVoices() || [];
         if (book.ttsMode === 'web' && voices.length > 0) {
           voiceSelect.style.display = 'inline-flex';
           const prev = voiceSelect.value;
-          voiceSelect.innerHTML = '<option value="">自动匹配音色</option>';
+          voiceSelect.innerHTML = '<option value="">自动音色</option>';
           voices
             .filter(v => /^(en|zh|ja|ko)/i.test(v.lang))
             .forEach(v => {
               const opt = document.createElement('option');
               opt.value = v.name;
-              opt.textContent = `${v.lang} · ${v.name.slice(0, 20)}`;
+              opt.textContent = `${v.lang} · ${v.name.slice(0, 18)}`;
               voiceSelect.appendChild(opt);
             });
           if (prev) voiceSelect.value = prev;
@@ -307,130 +386,269 @@
         window.speechSynthesis.onvoiceschanged = loadVoices;
       }
 
-      function stopPlayback() {
-        playToken++;
-        isPlaying = false;
-        audioEl.pause();
-        audioEl.currentTime = 0;
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
-        updatePlayingHighlight(null);
-        readPageBtn.textContent = '▶ 朗读本页';
+      function visiblePageIndices() {
+        if (!spreadMode || book.pages.length <= 1) return [currentPageIdx];
+        const left = currentPageIdx % 2 === 0 ? currentPageIdx : currentPageIdx - 1;
+        const list = [left];
+        if (left + 1 < book.pages.length) list.push(left + 1);
+        return list;
       }
 
-      function updatePlayingHighlight(regionId) {
+      function getVisibleRegions() {
+        return visiblePageIndices().flatMap(i => (book.pages[i] && book.pages[i].regions) || []);
+      }
+
+      function clearWordHighlight() {
+        document.querySelectorAll('.word-rect.word-active').forEach(el => el.classList.remove('word-active'));
+      }
+
+      function highlightWordByIndex(regionId, wordIndex) {
+        clearWordHighlight();
+        const el = document.querySelector(`.word-rect[data-rid="${regionId}"][data-widx="${wordIndex}"]`);
+        if (el) el.classList.add('word-active');
+      }
+
+      function updateSentenceHighlight(regionId) {
         document.querySelectorAll('.hotspot-rect.playing').forEach(el => el.classList.remove('playing'));
         if (regionId) {
           document.querySelectorAll(`.hotspot-rect[data-rid="${regionId}"]`).forEach(el => el.classList.add('playing'));
         }
       }
 
-      function setHoveredRegion(regionId, active) {
-        document.querySelectorAll(`.hotspot-rect[data-rid="${regionId}"]`).forEach(el => {
-          el.classList.toggle('hovered', active);
-        });
+      function stopPlayback() {
+        playToken++;
+        isPlaying = false;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        updateSentenceHighlight(null);
+        clearWordHighlight();
+        readPageBtn.textContent = '▶ 朗读';
       }
 
-      function getPageRegions() {
-        return (book.pages[currentPageIdx] && book.pages[currentPageIdx].regions) || [];
+      function closePopover() {
+        wordPopover.classList.remove('open');
+        popoverCtx = null;
+      }
+
+      function speakShortText(text, lang, rate, onEnd, myToken, onWordCharIndex) {
+        if (!('speechSynthesis' in window)) {
+          if (onEnd) onEnd();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang || 'en-US';
+        utter.rate = rate;
+        const chosenName = voiceSelect.value;
+        if (chosenName && !lang.toLowerCase().startsWith('zh')) {
+          const found = voices.find(v => v.name === chosenName);
+          if (found) utter.voice = found;
+        } else if (voices.length > 0) {
+          const prefix = (lang || 'en').slice(0, 2).toLowerCase();
+          const best = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+          if (best) utter.voice = best;
+        }
+        if (onWordCharIndex) {
+          utter.onboundary = (ev) => {
+            if (myToken !== playToken) return;
+            if (ev.name === 'word' || ev.charIndex !== undefined) {
+              onWordCharIndex(ev.charIndex);
+            }
+          };
+        }
+        utter.onend = () => { if (myToken === playToken && onEnd) onEnd(); };
+        utter.onerror = () => { if (myToken === playToken && onEnd) onEnd(); };
+        window.speechSynthesis.speak(utter);
+      }
+
+      function startAudioWordSync(region, myToken) {
+        const words = region.words || [];
+        if (!words.length) return;
+        const hasRealTimings = words.some(w => typeof w.startMs === 'number');
+
+        const tick = () => {
+          if (myToken !== playToken || audioEl.paused) return;
+          const nowMs = audioEl.currentTime * 1000;
+          let activeIdx = -1;
+          if (hasRealTimings) {
+            for (let i = 0; i < words.length; i++) {
+              const w = words[i];
+              if (typeof w.startMs === 'number' && nowMs >= w.startMs - 30 && nowMs <= (w.endMs || w.startMs + 400) + 60) {
+                activeIdx = i;
+                break;
+              }
+            }
+          } else if (audioEl.duration > 0) {
+            // 无逐词时间戳时（如 Kokoro），按字符长度占比平滑推算当前朗读词
+            const progress = audioEl.currentTime / audioEl.duration;
+            const totalChars = words.reduce((acc, w) => acc + Math.max(1, (w.text || '').length), 0);
+            let acc = 0;
+            for (let i = 0; i < words.length; i++) {
+              acc += Math.max(1, (words[i].text || '').length);
+              if (acc / totalChars >= progress) { activeIdx = i; break; }
+            }
+          }
+          if (activeIdx >= 0) highlightWordByIndex(region.id, activeIdx);
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function mapCharIndexToWordIdx(region, charIndex) {
+        const words = region.words || [];
+        const full = region.text || '';
+        let pos = 0;
+        for (let i = 0; i < words.length; i++) {
+          const idx = full.indexOf(words[i].text, pos);
+          if (idx >= 0) {
+            if (charIndex >= idx && charIndex <= idx + words[i].text.length) return i;
+            pos = idx + words[i].text.length;
+          }
+        }
+        return -1;
       }
 
       function playRegion(region, forceContinuous = false) {
+        closePopover();
         stopPlayback();
         if (!region) return;
+
         const myToken = ++playToken;
         currentRegionId = region.id;
         isPlaying = true;
-        readPageBtn.textContent = '■ 停止朗读';
-        updatePlayingHighlight(region.id);
+        readPageBtn.textContent = '■ 停止';
+        updateSentenceHighlight(region.id);
 
-        const pageRegions = getPageRegions();
-        const idx = pageRegions.findIndex(r => r.id === region.id);
-        subLabel.textContent = `第 ${region.page} 页 · 第 ${idx + 1}/${pageRegions.length} 句 · ${region.lang}`;
+        const visibleRegions = getVisibleRegions();
+        const idx = visibleRegions.findIndex(r => r.id === region.id);
+        subLabel.textContent = `第 ${region.page} 页 · 第 ${idx + 1}/${visibleRegions.length} 句 · ${region.lang}`;
         subText.textContent = region.text;
+        if (region.translation) {
+          subTrans.textContent = region.translation;
+          subTrans.style.display = 'block';
+        } else {
+          subTrans.style.display = 'none';
+        }
 
         const rate = parseFloat(rateSelect.value) || 1;
+        const biMode = book.hasTranslations ? BILINGUAL_MODES[bilingualIdx].id : 'primary';
 
-        const onEnded = () => {
+        const finishRegion = () => {
           if (myToken !== playToken) return;
-          const mode = MODES[modeIdx].id;
-          if (mode === 'loop') {
-            setTimeout(() => {
-              if (myToken === playToken) playRegion(region, forceContinuous);
-            }, 350);
+          clearWordHighlight();
+          const pmode = PLAY_MODES[playModeIdx].id;
+          if (pmode === 'loop') {
+            setTimeout(() => { if (myToken === playToken) playRegion(region, forceContinuous); }, 350);
             return;
           }
-          if (mode === 'continuous' || forceContinuous) {
-            if (idx >= 0 && idx + 1 < pageRegions.length) {
-              playRegion(pageRegions[idx + 1], forceContinuous);
+          if (pmode === 'continuous' || forceContinuous) {
+            if (idx >= 0 && idx + 1 < visibleRegions.length) {
+              playRegion(visibleRegions[idx + 1], forceContinuous);
               return;
             }
-            if (currentPageIdx + 1 < book.pages.length) {
-              currentPageIdx++;
-              renderPage();
-              const nextRegions = getPageRegions();
-              if (nextRegions.length > 0) {
-                playRegion(nextRegions[0], forceContinuous);
+            const step = spreadMode ? 2 : 1;
+            const vis = visiblePageIndices();
+            if (vis[vis.length - 1] + 1 < book.pages.length) {
+              currentPageIdx = Math.min(book.pages.length - 1, vis[0] + step);
+              renderPages();
+              const nextRegs = getVisibleRegions();
+              if (nextRegs.length > 0) {
+                playRegion(nextRegs[0], forceContinuous);
                 return;
               }
             }
           }
           isPlaying = false;
-          readPageBtn.textContent = '▶ 朗读本页';
+          readPageBtn.textContent = '▶ 朗读';
         };
+
+        const playTranslation = () => {
+          if (myToken !== playToken) return;
+          if (!region.translation) { finishRegion(); return; }
+          if (region.audioZh) {
+            audioEl.src = region.audioZh;
+            audioEl.playbackRate = rate;
+            audioEl.onended = finishRegion;
+            audioEl.onerror = () => speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken);
+            audioEl.play().catch(() => speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken));
+          } else {
+            speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken);
+          }
+        };
+
+        if (biMode === 'zh' && region.translation) {
+          playTranslation();
+          return;
+        }
+
+        const afterPrimary = biMode === 'both' && region.translation ? playTranslation : finishRegion;
 
         if (region.audio) {
           audioEl.src = region.audio;
           audioEl.playbackRate = rate;
-          audioEl.onended = onEnded;
-          audioEl.onerror = () => speakWithWebSpeech(region, rate, onEnded, myToken);
-          audioEl.play().catch(() => speakWithWebSpeech(region, rate, onEnded, myToken));
+          audioEl.onended = () => {
+            if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+            clearWordHighlight();
+            afterPrimary();
+          };
+          audioEl.onerror = () => speakShortText(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
+            const wi = mapCharIndexToWordIdx(region, ci);
+            if (wi >= 0) highlightWordByIndex(region.id, wi);
+          });
+          audioEl.play()
+            .then(() => startAudioWordSync(region, myToken))
+            .catch(() => speakShortText(region.text, region.lang, rate, afterPrimary, myToken));
         } else {
-          speakWithWebSpeech(region, rate, onEnded, myToken);
+          speakShortText(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
+            const wi = mapCharIndexToWordIdx(region, ci);
+            if (wi >= 0) highlightWordByIndex(region.id, wi);
+          });
         }
       }
 
-      function speakWithWebSpeech(region, rate, onEnded, myToken) {
-        if (!('speechSynthesis' in window)) {
-          subLabel.textContent = '当前浏览器不支持 Web Speech API，请使用 Chrome / Edge / Safari 或启用 --tts edge 预合成音频';
-          isPlaying = false;
-          readPageBtn.textContent = '▶ 朗读本页';
-          return;
-        }
-        const utter = new SpeechSynthesisUtterance(region.text);
-        utter.lang = region.lang || 'en-US';
-        utter.rate = rate;
-        const chosenName = voiceSelect.value;
-        if (chosenName) {
-          const found = voices.find(v => v.name === chosenName);
-          if (found) utter.voice = found;
-        } else if (voices.length > 0) {
-          const prefix = (region.lang || 'en').slice(0, 2).toLowerCase();
-          const best = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
-          if (best) utter.voice = best;
-        }
-        utter.onend = () => { if (myToken === playToken) onEnded(); };
-        utter.onerror = () => {
-          if (myToken === playToken) {
-            isPlaying = false;
-            readPageBtn.textContent = '▶ 朗读本页';
-          }
-        };
-        window.speechSynthesis.speak(utter);
+      function handleWordTap(region, wordObj, wordIdx, anchorEl) {
+        stopPlayback();
+        const myToken = ++playToken;
+        highlightWordByIndex(region.id, wordIdx);
+
+        const cleanKey = (wordObj.clean || wordObj.text || '').toLowerCase();
+        const entry = (book.glossary && book.glossary[cleanKey]) || null;
+
+        document.getElementById('wpWord').textContent = wordObj.text;
+        document.getElementById('wpPhonetic').textContent = entry && entry.phonetic ? entry.phonetic : '';
+        document.getElementById('wpMeaning').textContent =
+          entry && entry.meaning
+            ? entry.meaning
+            : (region.translation ? `所属句译：${region.translation}` : '已朗读单词（传入 --translations-json 可展示精准词典释义）');
+
+        const rect = anchorEl.getBoundingClientRect();
+        const popW = 240;
+        const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left));
+        const top = rect.bottom + 8 + 120 > window.innerHeight ? Math.max(60, rect.top - 125) : rect.bottom + 8;
+        wordPopover.style.left = `${left}px`;
+        wordPopover.style.top = `${top}px`;
+        wordPopover.classList.add('open');
+        popoverCtx = { region, wordObj, wordIdx };
+
+        subLabel.textContent = `点词发音 · 第 ${region.page} 页`;
+        subText.textContent = wordObj.text;
+        subTrans.style.display = entry && entry.meaning ? 'block' : 'none';
+        if (entry && entry.meaning) subTrans.textContent = entry.meaning;
+
+        const rate = parseFloat(rateSelect.value) || 1;
+        speakShortText(wordObj.text, region.lang || 'en-US', rate, null, myToken);
       }
 
-      function renderPage() {
-        const page = book.pages[currentPageIdx];
-        if (!page) return;
-        pageIndicator.textContent = `${currentPageIdx + 1} / ${book.pages.length}`;
-        document.getElementById('prevPageBtn').disabled = currentPageIdx === 0;
-        document.getElementById('nextPageBtn').disabled = currentPageIdx >= book.pages.length - 1;
-
-        stage.innerHTML = '';
+      function buildPageCard(page) {
         const card = document.createElement('div');
         card.className = 'page-card';
         card.style.setProperty('--zoom', String(zoom));
+
+        const badge = document.createElement('div');
+        badge.className = 'page-badge';
+        badge.textContent = `P.${page.page}`;
+        card.appendChild(badge);
 
         const img = document.createElement('img');
         img.className = 'page-img';
@@ -438,12 +656,15 @@
         img.alt = `Page ${page.page}`;
         card.appendChild(img);
 
-        const layer = document.createElement('div');
-        layer.className = 'hotspot-layer';
+        const sentLayer = document.createElement('div');
+        sentLayer.className = 'hotspot-layer';
+
+        const wordLayer = document.createElement('div');
+        wordLayer.className = 'word-layer';
 
         for (const region of page.regions) {
-          for (const rect of region.rects) {
-            const [x0, y0, x1, y1] = rect;
+          for (const rc of region.rects) {
+            const [x0, y0, x1, y1] = rc;
             const box = document.createElement('div');
             box.className = 'hotspot-rect';
             box.dataset.rid = region.id;
@@ -452,36 +673,110 @@
             box.style.top = `${(y0 * 100).toFixed(3)}%`;
             box.style.width = `${Math.max(0.5, (x1 - x0) * 100).toFixed(3)}%`;
             box.style.height = `${Math.max(0.8, (y1 - y0) * 100).toFixed(3)}%`;
-            box.addEventListener('mouseenter', () => setHoveredRegion(region.id, true));
-            box.addEventListener('mouseleave', () => setHoveredRegion(region.id, false));
+            box.addEventListener('mouseenter', () => {
+              document.querySelectorAll(`.hotspot-rect[data-rid="${region.id}"]`).forEach(el => el.classList.add('hovered'));
+            });
+            box.addEventListener('mouseleave', () => {
+              document.querySelectorAll(`.hotspot-rect[data-rid="${region.id}"]`).forEach(el => el.classList.remove('hovered'));
+            });
             box.addEventListener('click', () => playRegion(region, false));
-            layer.appendChild(box);
+            sentLayer.appendChild(box);
           }
+
+          (region.words || []).forEach((w, wIdx) => {
+            const [wx0, wy0, wx1, wy1] = w.rect;
+            const wbox = document.createElement('div');
+            wbox.className = 'word-rect';
+            wbox.dataset.rid = region.id;
+            wbox.dataset.widx = String(wIdx);
+            wbox.title = w.text;
+            wbox.style.left = `${(wx0 * 100).toFixed(3)}%`;
+            wbox.style.top = `${(wy0 * 100).toFixed(3)}%`;
+            wbox.style.width = `${Math.max(0.4, (wx1 - wx0) * 100).toFixed(3)}%`;
+            wbox.style.height = `${Math.max(0.7, (wy1 - wy0) * 100).toFixed(3)}%`;
+            wbox.addEventListener('click', (e) => {
+              e.stopPropagation();
+              handleWordTap(region, w, wIdx, wbox);
+            });
+            wordLayer.appendChild(wbox);
+          });
         }
-        card.appendChild(layer);
-        stage.appendChild(card);
-        if (currentRegionId && isPlaying) {
-          updatePlayingHighlight(currentRegionId);
+
+        card.appendChild(sentLayer);
+        card.appendChild(wordLayer);
+        return card;
+      }
+
+      function renderPages() {
+        closePopover();
+        const vis = visiblePageIndices();
+        pageIndicator.textContent =
+          vis.length === 2
+            ? `${vis[0] + 1}-${vis[1] + 1} / ${book.pages.length}`
+            : `${vis[0] + 1} / ${book.pages.length}`;
+        document.getElementById('prevPageBtn').disabled = vis[0] === 0;
+        document.getElementById('nextPageBtn').disabled = vis[vis.length - 1] >= book.pages.length - 1;
+
+        stage.innerHTML = '';
+        const wrap = document.createElement('div');
+        wrap.className = `spread${vis.length === 2 ? ' is-spread' : ''}`;
+        vis.forEach(idx => wrap.appendChild(buildPageCard(book.pages[idx])));
+        stage.appendChild(wrap);
+      }
+
+      function goPage(delta) {
+        const step = spreadMode ? 2 : 1;
+        const vis = visiblePageIndices();
+        const target = Math.max(0, Math.min(book.pages.length - 1, vis[0] + delta * step));
+        if (target !== vis[0]) {
+          stopPlayback();
+          currentPageIdx = target;
+          renderPages();
         }
       }
 
-      document.getElementById('prevPageBtn').addEventListener('click', () => {
-        if (currentPageIdx > 0) { stopPlayback(); currentPageIdx--; renderPage(); }
+      // 触控左右滑动翻页（手机 / iPad）
+      let touchStartX = 0;
+      stage.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 65) goPage(dx < 0 ? 1 : -1);
+      }, { passive: true });
+
+      document.getElementById('prevPageBtn').addEventListener('click', () => goPage(-1));
+      document.getElementById('nextPageBtn').addEventListener('click', () => goPage(1));
+      spreadBtn.addEventListener('click', () => {
+        spreadMode = !spreadMode;
+        spreadBtn.classList.toggle('active', spreadMode);
+        renderPages();
       });
-      document.getElementById('nextPageBtn').addEventListener('click', () => {
-        if (currentPageIdx + 1 < book.pages.length) { stopPlayback(); currentPageIdx++; renderPage(); }
+
+      tapSentBtn.addEventListener('click', () => {
+        tapMode = 'sentence';
+        document.body.classList.remove('tap-word');
+        tapSentBtn.classList.add('active');
+        tapWordBtn.classList.remove('active');
+        closePopover();
       });
+      tapWordBtn.addEventListener('click', () => {
+        tapMode = 'word';
+        document.body.classList.add('tap-word');
+        tapWordBtn.classList.add('active');
+        tapSentBtn.classList.remove('active');
+      });
+
       readPageBtn.addEventListener('click', () => {
-        if (isPlaying) {
-          stopPlayback();
-        } else {
-          const regions = getPageRegions();
-          if (regions.length > 0) playRegion(regions[0], true);
-        }
+        if (isPlaying) { stopPlayback(); return; }
+        const regs = getVisibleRegions();
+        if (regs.length > 0) playRegion(regs[0], true);
       });
       modeBtn.addEventListener('click', () => {
-        modeIdx = (modeIdx + 1) % MODES.length;
-        modeBtn.textContent = MODES[modeIdx].label;
+        playModeIdx = (playModeIdx + 1) % PLAY_MODES.length;
+        modeBtn.textContent = PLAY_MODES[playModeIdx].label;
+      });
+      bilingualBtn.addEventListener('click', () => {
+        bilingualIdx = (bilingualIdx + 1) % BILINGUAL_MODES.length;
+        bilingualBtn.textContent = BILINGUAL_MODES[bilingualIdx].label;
       });
       hintBtn.addEventListener('click', () => {
         const on = document.body.classList.toggle('show-hints');
@@ -496,27 +791,39 @@
         document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
       });
 
+      document.getElementById('wpSpeakBtn').addEventListener('click', () => {
+        if (!popoverCtx) return;
+        const myToken = ++playToken;
+        speakShortText(popoverCtx.wordObj.text, popoverCtx.region.lang || 'en-US', parseFloat(rateSelect.value) || 1, null, myToken);
+      });
+      document.getElementById('wpSentenceBtn').addEventListener('click', () => {
+        if (popoverCtx) playRegion(popoverCtx.region, false);
+      });
+      document.getElementById('wpCloseBtn').addEventListener('click', closePopover);
+      document.addEventListener('click', (e) => {
+        if (wordPopover.classList.contains('open') && !wordPopover.contains(e.target)) closePopover();
+      });
+
       function stepSentence(delta) {
-        const regions = getPageRegions();
-        if (!regions.length) return;
-        const cur = regions.findIndex(r => r.id === currentRegionId);
-        const nextIdx = cur < 0 ? 0 : Math.max(0, Math.min(regions.length - 1, cur + delta));
-        playRegion(regions[nextIdx], false);
+        const regs = getVisibleRegions();
+        if (!regs.length) return;
+        const cur = regs.findIndex(r => r.id === currentRegionId);
+        const nextIdx = cur < 0 ? 0 : Math.max(0, Math.min(regs.length - 1, cur + delta));
+        playRegion(regs[nextIdx], false);
       }
 
       document.getElementById('prevSentBtn').addEventListener('click', () => stepSentence(-1));
       document.getElementById('nextSentBtn').addEventListener('click', () => stepSentence(1));
       document.getElementById('replayBtn').addEventListener('click', () => {
-        const regions = getPageRegions();
-        const found = regions.find(r => r.id === currentRegionId) || regions[0];
+        const regs = getVisibleRegions();
+        const found = regs.find(r => r.id === currentRegionId) || regs[0];
         if (found) playRegion(found, false);
       });
       document.getElementById('stopBtn').addEventListener('click', stopPlayback);
       document.getElementById('copyBtn').addEventListener('click', async () => {
-        const regions = getPageRegions();
-        const found = regions.find(r => r.id === currentRegionId);
-        if (found && navigator.clipboard) {
-          await navigator.clipboard.writeText(found.text);
+        const text = subText.textContent || '';
+        if (text && navigator.clipboard) {
+          await navigator.clipboard.writeText(text);
           const btn = document.getElementById('copyBtn');
           btn.textContent = '已复制';
           setTimeout(() => { btn.textContent = '复制'; }, 1200);
@@ -525,21 +832,16 @@
 
       window.addEventListener('keydown', (e) => {
         if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-        if (e.code === 'Space') {
-          e.preventDefault();
-          readPageBtn.click();
-        } else if (e.key === 'ArrowLeft') {
-          document.getElementById('prevPageBtn').click();
-        } else if (e.key === 'ArrowRight') {
-          document.getElementById('nextPageBtn').click();
-        } else if (e.key.toLowerCase() === 'r') {
-          document.getElementById('replayBtn').click();
-        } else if (e.key.toLowerCase() === 'h') {
-          hintBtn.click();
-        }
+        if (e.code === 'Space') { e.preventDefault(); readPageBtn.click(); }
+        else if (e.key === 'ArrowLeft') goPage(-1);
+        else if (e.key === 'ArrowRight') goPage(1);
+        else if (e.key.toLowerCase() === 'r') document.getElementById('replayBtn').click();
+        else if (e.key.toLowerCase() === 'h') hintBtn.click();
+        else if (e.key.toLowerCase() === 'd') spreadBtn.click();
+        else if (e.key === 'Escape') closePopover();
       });
 
-      renderPage();
+      renderPages();
     })();
   </script>
 </body>
