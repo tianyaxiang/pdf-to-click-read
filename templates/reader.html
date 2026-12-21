@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>__BOOK_TITLE__ · 点读网页</title>
+  <style>
+    :root {
+      --bg: #f6f6f7;
+      --surface: #ffffff;
+      --border: #e4e4e7;
+      --text: #18181b;
+      --muted: #71717a;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.14);
+      --active-bg: rgba(245, 158, 11, 0.24);
+      --active-border: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 18px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: #18181b;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+    .brand-meta {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn, .select {
+      height: 32px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 0 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn:hover, .select:hover { border-color: #a1a1aa; background: #fafafa; }
+    .btn.primary { background: #18181b; color: #fff; border-color: #18181b; }
+    .btn.primary:hover { background: #27272a; }
+    .btn.active { background: #18181b; color: #fff; border-color: #18181b; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+    .page-indicator {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 0 4px;
+    }
+    .stage {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 110px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    .page-card {
+      position: relative;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+      overflow: hidden;
+      width: 100%;
+      max-width: calc(780px * var(--zoom, 1));
+      transition: max-width 0.15s ease;
+    }
+    .page-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .hotspot-layer {
+      position: absolute;
+      inset: 0;
+    }
+    .hotspot-rect {
+      position: absolute;
+      border-radius: 4px;
+      cursor: pointer;
+      background: transparent;
+      border: 1px solid transparent;
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    body.show-hints .hotspot-rect {
+      background: rgba(79, 70, 229, 0.055);
+      border-color: rgba(79, 70, 229, 0.25);
+    }
+    .hotspot-rect.hovered {
+      background: var(--accent-soft) !important;
+      border-color: rgba(79, 70, 229, 0.65) !important;
+    }
+    .hotspot-rect.playing {
+      background: var(--active-bg) !important;
+      border-color: var(--active-border) !important;
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2);
+    }
+    .subtitle-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: min(820px, calc(100vw - 24px));
+      background: rgba(24, 24, 27, 0.94);
+      color: #fafafa;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .sub-text-wrap { min-width: 0; flex: 1; }
+    .sub-label {
+      font-size: 11px;
+      color: #a1a1aa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 3px;
+    }
+    .sub-text {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #ffffff;
+      word-break: break-word;
+    }
+    .sub-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sub-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fafafa;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sub-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    @media (max-width: 640px) {
+      .topbar { padding: 8px 12px; }
+      .brand-meta { display: none; }
+      .subtitle-bar { flex-direction: column; align-items: stretch; padding: 10px 12px; }
+      .sub-actions { justify-content: flex-end; }
+    }
+  </style>
+</head>
+<body class="show-hints">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div class="brand-title" id="bookTitle">__BOOK_TITLE__</div>
+      <div class="brand-meta" id="bookMeta"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="prevPageBtn" title="上一页 (←)">← 上一页</button>
+      <span class="page-indicator" id="pageIndicator">1 / 1</span>
+      <button class="btn" id="nextPageBtn" title="下一页 (→)">下一页 →</button>
+
+      <span class="sep"></span>
+
+      <button class="btn primary" id="readPageBtn" title="朗读本页 (Space)">▶ 朗读本页</button>
+      <button class="btn" id="modeBtn" title="切换单句/连读/复读模式">模式：单句</button>
+
+      <select class="select" id="rateSelect" title="语速">
+        <option value="0.65">0.65x</option>
+        <option value="0.8">0.8x</option>
+        <option value="1" selected>1.0x</option>
+        <option value="1.2">1.2x</option>
+        <option value="1.45">1.45x</option>
+      </select>
+
+      <select class="select" id="voiceSelect" title="语音音色" style="display:none;max-width:150px;"></select>
+
+      <button class="btn active" id="hintBtn" title="显示或隐藏可点区域边框 (H)">热区框</button>
+      <button class="btn" id="zoomOutBtn" title="缩小">－</button>
+      <button class="btn" id="zoomInBtn" title="放大">＋</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage"></main>
+
+  <div class="subtitle-bar" id="subtitleBar">
+    <div class="sub-text-wrap">
+      <div class="sub-label" id="subLabel">点击页面上任意高亮文本区域即可朗读 · 快捷键 Space 播放 / ←→ 翻页 / R 重读</div>
+      <div class="sub-text" id="subText">准备就绪</div>
+    </div>
+    <div class="sub-actions">
+      <button class="sub-btn" id="prevSentBtn">上一句</button>
+      <button class="sub-btn" id="replayBtn">重读</button>
+      <button class="sub-btn" id="stopBtn">停止</button>
+      <button class="sub-btn" id="nextSentBtn">下一句</button>
+      <button class="sub-btn" id="copyBtn">复制</button>
+    </div>
+  </div>
+
+  <script id="book-data" type="application/json">__BOOK_DATA_JSON__</script>
+  <script>
+    (() => {
+      const book = JSON.parse(document.getElementById('book-data').textContent);
+      const stage = document.getElementById('stage');
+      const pageIndicator = document.getElementById('pageIndicator');
+      const bookMeta = document.getElementById('bookMeta');
+      const subLabel = document.getElementById('subLabel');
+      const subText = document.getElementById('subText');
+      const readPageBtn = document.getElementById('readPageBtn');
+      const modeBtn = document.getElementById('modeBtn');
+      const rateSelect = document.getElementById('rateSelect');
+      const voiceSelect = document.getElementById('voiceSelect');
+      const hintBtn = document.getElementById('hintBtn');
+
+      bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 个点读热区`;
+
+      const MODES = [
+        { id: 'single', label: '模式：单句' },
+        { id: 'continuous', label: '模式：连读' },
+        { id: 'loop', label: '模式：复读' },
+      ];
+
+      let currentPageIdx = 0;
+      let currentRegionId = null;
+      let isPlaying = false;
+      let modeIdx = 0;
+      let zoom = 1;
+      let audioEl = new Audio();
+      let voices = [];
+      let playToken = 0;
+
+      // 加载浏览器 Web Speech 可用音色
+      function loadVoices() {
+        if (!('speechSynthesis' in window)) return;
+        voices = window.speechSynthesis.getVoices() || [];
+        if (book.ttsMode === 'web' && voices.length > 0) {
+          voiceSelect.style.display = 'inline-flex';
+          const prev = voiceSelect.value;
+          voiceSelect.innerHTML = '<option value="">自动匹配音色</option>';
+          voices
+            .filter(v => /^(en|zh|ja|ko)/i.test(v.lang))
+            .forEach(v => {
+              const opt = document.createElement('option');
+              opt.value = v.name;
+              opt.textContent = `${v.lang} · ${v.name.slice(0, 20)}`;
+              voiceSelect.appendChild(opt);
+            });
+          if (prev) voiceSelect.value = prev;
+        }
+      }
+      if ('speechSynthesis' in window) {
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      function stopPlayback() {
+        playToken++;
+        isPlaying = false;
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        updatePlayingHighlight(null);
+        readPageBtn.textContent = '▶ 朗读本页';
+      }
+
+      function updatePlayingHighlight(regionId) {
+        document.querySelectorAll('.hotspot-rect.playing').forEach(el => el.classList.remove('playing'));
+        if (regionId) {
+          document.querySelectorAll(`.hotspot-rect[data-rid="${regionId}"]`).forEach(el => el.classList.add('playing'));
+        }
+      }
+
+      function setHoveredRegion(regionId, active) {
+        document.querySelectorAll(`.hotspot-rect[data-rid="${regionId}"]`).forEach(el => {
+          el.classList.toggle('hovered', active);
+        });
+      }
+
+      function getPageRegions() {
+        return (book.pages[currentPageIdx] && book.pages[currentPageIdx].regions) || [];
+      }
+
+      function playRegion(region, forceContinuous = false) {
+        stopPlayback();
+        if (!region) return;
+        const myToken = ++playToken;
+        currentRegionId = region.id;
+        isPlaying = true;
+        readPageBtn.textContent = '■ 停止朗读';
+        updatePlayingHighlight(region.id);
+
+        const pageRegions = getPageRegions();
+        const idx = pageRegions.findIndex(r => r.id === region.id);
+        subLabel.textContent = `第 ${region.page} 页 · 第 ${idx + 1}/${pageRegions.length} 句 · ${region.lang}`;
+        subText.textContent = region.text;
+
+        const rate = parseFloat(rateSelect.value) || 1;
+
+        const onEnded = () => {
+          if (myToken !== playToken) return;
+          const mode = MODES[modeIdx].id;
+          if (mode === 'loop') {
+            setTimeout(() => {
+              if (myToken === playToken) playRegion(region, forceContinuous);
+            }, 350);
+            return;
+          }
+          if (mode === 'continuous' || forceContinuous) {
+            if (idx >= 0 && idx + 1 < pageRegions.length) {
+              playRegion(pageRegions[idx + 1], forceContinuous);
+              return;
+            }
+            if (currentPageIdx + 1 < book.pages.length) {
+              currentPageIdx++;
+              renderPage();
+              const nextRegions = getPageRegions();
+              if (nextRegions.length > 0) {
+                playRegion(nextRegions[0], forceContinuous);
+                return;
+              }
+            }
+          }
+          isPlaying = false;
+          readPageBtn.textContent = '▶ 朗读本页';
+        };
+
+        if (region.audio) {
+          audioEl.src = region.audio;
+          audioEl.playbackRate = rate;
+          audioEl.onended = onEnded;
+          audioEl.onerror = () => speakWithWebSpeech(region, rate, onEnded, myToken);
+          audioEl.play().catch(() => speakWithWebSpeech(region, rate, onEnded, myToken));
+        } else {
+          speakWithWebSpeech(region, rate, onEnded, myToken);
+        }
+      }
+
+      function speakWithWebSpeech(region, rate, onEnded, myToken) {
+        if (!('speechSynthesis' in window)) {
+          subLabel.textContent = '当前浏览器不支持 Web Speech API，请使用 Chrome / Edge / Safari 或启用 --tts edge 预合成音频';
+          isPlaying = false;
+          readPageBtn.textContent = '▶ 朗读本页';
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(region.text);
+        utter.lang = region.lang || 'en-US';
+        utter.rate = rate;
+        const chosenName = voiceSelect.value;
+        if (chosenName) {
+          const found = voices.find(v => v.name === chosenName);
+          if (found) utter.voice = found;
+        } else if (voices.length > 0) {
+          const prefix = (region.lang || 'en').slice(0, 2).toLowerCase();
+          const best = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+          if (best) utter.voice = best;
+        }
+        utter.onend = () => { if (myToken === playToken) onEnded(); };
+        utter.onerror = () => {
+          if (myToken === playToken) {
+            isPlaying = false;
+            readPageBtn.textContent = '▶ 朗读本页';
+          }
+        };
+        window.speechSynthesis.speak(utter);
+      }
+
+      function renderPage() {
+        const page = book.pages[currentPageIdx];
+        if (!page) return;
+        pageIndicator.textContent = `${currentPageIdx + 1} / ${book.pages.length}`;
+        document.getElementById('prevPageBtn').disabled = currentPageIdx === 0;
+        document.getElementById('nextPageBtn').disabled = currentPageIdx >= book.pages.length - 1;
+
+        stage.innerHTML = '';
+        const card = document.createElement('div');
+        card.className = 'page-card';
+        card.style.setProperty('--zoom', String(zoom));
+
+        const img = document.createElement('img');
+        img.className = 'page-img';
+        img.src = page.image;
+        img.alt = `Page ${page.page}`;
+        card.appendChild(img);
+
+        const layer = document.createElement('div');
+        layer.className = 'hotspot-layer';
+
+        for (const region of page.regions) {
+          for (const rect of region.rects) {
+            const [x0, y0, x1, y1] = rect;
+            const box = document.createElement('div');
+            box.className = 'hotspot-rect';
+            box.dataset.rid = region.id;
+            box.title = region.text;
+            box.style.left = `${(x0 * 100).toFixed(3)}%`;
+            box.style.top = `${(y0 * 100).toFixed(3)}%`;
+            box.style.width = `${Math.max(0.5, (x1 - x0) * 100).toFixed(3)}%`;
+            box.style.height = `${Math.max(0.8, (y1 - y0) * 100).toFixed(3)}%`;
+            box.addEventListener('mouseenter', () => setHoveredRegion(region.id, true));
+            box.addEventListener('mouseleave', () => setHoveredRegion(region.id, false));
+            box.addEventListener('click', () => playRegion(region, false));
+            layer.appendChild(box);
+          }
+        }
+        card.appendChild(layer);
+        stage.appendChild(card);
+        if (currentRegionId && isPlaying) {
+          updatePlayingHighlight(currentRegionId);
+        }
+      }
+
+      document.getElementById('prevPageBtn').addEventListener('click', () => {
+        if (currentPageIdx > 0) { stopPlayback(); currentPageIdx--; renderPage(); }
+      });
+      document.getElementById('nextPageBtn').addEventListener('click', () => {
+        if (currentPageIdx + 1 < book.pages.length) { stopPlayback(); currentPageIdx++; renderPage(); }
+      });
+      readPageBtn.addEventListener('click', () => {
+        if (isPlaying) {
+          stopPlayback();
+        } else {
+          const regions = getPageRegions();
+          if (regions.length > 0) playRegion(regions[0], true);
+        }
+      });
+      modeBtn.addEventListener('click', () => {
+        modeIdx = (modeIdx + 1) % MODES.length;
+        modeBtn.textContent = MODES[modeIdx].label;
+      });
+      hintBtn.addEventListener('click', () => {
+        const on = document.body.classList.toggle('show-hints');
+        hintBtn.classList.toggle('active', on);
+      });
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        zoom = Math.min(1.6, +(zoom + 0.15).toFixed(2));
+        document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        zoom = Math.max(0.65, +(zoom - 0.15).toFixed(2));
+        document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
+      });
+
+      function stepSentence(delta) {
+        const regions = getPageRegions();
+        if (!regions.length) return;
+        const cur = regions.findIndex(r => r.id === currentRegionId);
+        const nextIdx = cur < 0 ? 0 : Math.max(0, Math.min(regions.length - 1, cur + delta));
+        playRegion(regions[nextIdx], false);
+      }
+
+      document.getElementById('prevSentBtn').addEventListener('click', () => stepSentence(-1));
+      document.getElementById('nextSentBtn').addEventListener('click', () => stepSentence(1));
+      document.getElementById('replayBtn').addEventListener('click', () => {
+        const regions = getPageRegions();
+        const found = regions.find(r => r.id === currentRegionId) || regions[0];
+        if (found) playRegion(found, false);
+      });
+      document.getElementById('stopBtn').addEventListener('click', stopPlayback);
+      document.getElementById('copyBtn').addEventListener('click', async () => {
+        const regions = getPageRegions();
+        const found = regions.find(r => r.id === currentRegionId);
+        if (found && navigator.clipboard) {
+          await navigator.clipboard.writeText(found.text);
+          const btn = document.getElementById('copyBtn');
+          btn.textContent = '已复制';
+          setTimeout(() => { btn.textContent = '复制'; }, 1200);
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          readPageBtn.click();
+        } else if (e.key === 'ArrowLeft') {
+          document.getElementById('prevPageBtn').click();
+        } else if (e.key === 'ArrowRight') {
+          document.getElementById('nextPageBtn').click();
+        } else if (e.key.toLowerCase() === 'r') {
+          document.getElementById('replayBtn').click();
+        } else if (e.key.toLowerCase() === 'h') {
+          hintBtn.click();
+        }
+      });
+
+      renderPage();
+    })();
+  </script>
+</body>
+</html>

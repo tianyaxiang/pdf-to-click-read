@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+dist/
+out/
+*.html
+!templates/reader.html
+*_assets/
+.DS_Store
