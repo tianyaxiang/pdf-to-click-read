@@ -25,6 +25,7 @@
       --dock-bg: rgba(255, 255, 255, 0.95);
       --dock-shadow: 0 12px 36px rgba(28, 25, 23, 0.12), 0 1px 3px rgba(28, 25, 23, 0.06);
       --book-shadow: 0 16px 42px rgba(28, 25, 23, 0.13), 0 2px 8px rgba(28, 25, 23, 0.06);
+      --sidebar-w: 268px;
     }
     body[data-theme="light"] {
       --desk-bg: #f4f4f6;
@@ -162,6 +163,113 @@
       color: var(--text); font-size: 12px; padding: 0 8px;
     }
 
+    /* 左侧可伸缩目录栏 */
+    .toc-backdrop {
+      position: fixed; inset: 54px 0 0 0; z-index: 48;
+      background: rgba(15, 15, 18, 0.34);
+      backdrop-filter: blur(2px);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toc-sidebar {
+      position: fixed; top: 54px; left: 0; bottom: 0;
+      width: var(--sidebar-w); z-index: 50;
+      background: var(--bar-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      transform: translateX(-100%);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.toc-open .toc-sidebar { transform: translateX(0); }
+    .toc-head {
+      padding: 12px 12px 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+      flex-shrink: 0;
+    }
+    .toc-head-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .toc-title {
+      font-size: 13px; font-weight: 700; color: var(--text);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .toc-count {
+      font-size: 11px; font-weight: 500; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .toc-close-btn {
+      width: 28px; height: 28px; border-radius: 7px;
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .toc-close-btn:hover { background: var(--surface-soft); color: var(--text); border-color: var(--border); }
+    .toc-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: 8px; padding: 2px;
+    }
+    .toc-tabs button {
+      height: 25px; border: 0; border-radius: 6px;
+      background: transparent; color: var(--muted);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .toc-tabs button.active {
+      background: var(--surface); color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
+    }
+    .toc-search {
+      width: 100%; height: 30px; padding: 0 10px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      font-size: 12px; outline: none;
+    }
+    .toc-search:focus { border-color: var(--brand); }
+    .toc-list {
+      flex: 1; overflow-y: auto; padding: 8px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .toc-item {
+      width: 100%; text-align: left;
+      border: 1px solid transparent; border-radius: 9px;
+      background: transparent; color: var(--text);
+      padding: 8px 10px; cursor: pointer;
+      display: flex; align-items: flex-start; gap: 8px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .toc-item:hover { background: var(--surface-soft); }
+    .toc-item.active {
+      background: var(--brand-soft);
+      border-color: rgba(37, 99, 235, 0.24);
+    }
+    .toc-badge {
+      flex-shrink: 0; min-width: 30px; height: 20px; padding: 0 6px;
+      border-radius: 6px; background: var(--surface-soft); color: var(--muted);
+      font-size: 11px; font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-top: 1px;
+    }
+    .toc-item.active .toc-badge { background: var(--brand); color: #fff; }
+    .toc-item-body { min-width: 0; flex: 1; }
+    .toc-item-title {
+      font-size: 12.5px; font-weight: 500; line-height: 1.4;
+      color: var(--text);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; word-break: break-word;
+    }
+    .toc-item.active .toc-item-title { font-weight: 600; color: var(--brand); }
+    .toc-item-meta {
+      margin-top: 2px; font-size: 11px; color: var(--muted);
+    }
+    .toc-empty {
+      padding: 20px 10px; text-align: center; font-size: 12px; color: var(--muted);
+    }
+
     /* 中央沉浸式书桌阅读舞台 */
     .stage-wrap {
       min-height: 100vh;
@@ -170,6 +278,20 @@
       align-items: center;
       justify-content: center;
       touch-action: pan-y;
+      transition: padding-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (min-width: 1025px) {
+      body.toc-open .stage-wrap { padding-left: calc(var(--sidebar-w) + 68px); }
+      body.toc-open .page-card { width: min(740px, calc(100vw - var(--sidebar-w) - 140px)); }
+      body.toc-open .book-frame.is-spread .page-card { width: min(560px, calc((100vw - var(--sidebar-w) - 150px) / 2)); }
+      body.toc-open .nav-arrow.left { left: calc(var(--sidebar-w) + 16px); }
+      body.toc-open .player-dock {
+        left: calc(50% + var(--sidebar-w) / 2);
+        width: min(760px, calc(100vw - var(--sidebar-w) - 32px));
+      }
+    }
+    @media (max-width: 1024px) {
+      body.toc-open .toc-backdrop { opacity: 1; pointer-events: auto; }
     }
     .book-frame {
       display: flex;
@@ -279,7 +401,7 @@
     }
     .nav-arrow:hover:not(:disabled) { transform: translateY(-50%) scale(1.06); background: var(--surface); }
     .nav-arrow:disabled { opacity: 0.25; cursor: not-allowed; }
-    .nav-arrow.left { left: 16px; }
+    .nav-arrow.left { left: 16px; transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background 0.15s ease; }
     .nav-arrow.right { right: 16px; }
 
     /* 底部专业点读播放舱 */
@@ -293,6 +415,7 @@
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
       padding: 12px 16px 10px;
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .dock-caption {
       min-height: 22px;
@@ -413,6 +536,9 @@
   <!-- 顶部极简导航栏 -->
   <header class="topbar">
     <div class="tb-left">
+      <button class="icon-btn" id="tocToggleBtn" title="展开/收起左侧目录 (T)" aria-label="展开或收起目录" type="button" style="padding:0 8px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+      </button>
       <div class="book-icon" aria-hidden="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
       </div>
@@ -442,6 +568,28 @@
       </button>
     </div>
   </header>
+
+  <!-- 左侧可伸缩目录栏 -->
+  <div class="toc-backdrop" id="tocBackdrop"></div>
+  <aside class="toc-sidebar" id="tocSidebar" aria-label="书本目录">
+    <div class="toc-head">
+      <div class="toc-head-top">
+        <div class="toc-title">
+          <span>目录</span>
+          <span class="toc-count" id="tocCount"></span>
+        </div>
+        <button class="toc-close-btn" id="tocCloseBtn" title="收起目录 (T)" aria-label="收起目录" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+      <div class="toc-tabs" id="tocTabs" style="display:none;">
+        <button id="tocTabOutline" class="active" type="button">章节大纲</button>
+        <button id="tocTabPages" type="button">全部页面</button>
+      </div>
+      <input class="toc-search" id="tocSearch" type="search" placeholder="筛选页码或标题..." style="display:none;" />
+    </div>
+    <nav class="toc-list" id="tocList"></nav>
+  </aside>
 
   <!-- 弹出式设置抽屉 -->
   <aside class="settings-popover" id="settingsPopover">
@@ -568,6 +716,15 @@
       const tapWordBtn = document.getElementById('tapWordBtn');
       const wordPopover = document.getElementById('wordPopover');
       const zoomLabel = document.getElementById('zoomLabel');
+      const tocToggleBtn = document.getElementById('tocToggleBtn');
+      const tocCloseBtn = document.getElementById('tocCloseBtn');
+      const tocBackdrop = document.getElementById('tocBackdrop');
+      const tocList = document.getElementById('tocList');
+      const tocCount = document.getElementById('tocCount');
+      const tocTabs = document.getElementById('tocTabs');
+      const tocTabOutline = document.getElementById('tocTabOutline');
+      const tocTabPages = document.getElementById('tocTabPages');
+      const tocSearch = document.getElementById('tocSearch');
 
       bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 句`;
       pageSlider.max = String(Math.max(1, book.pages.length));
@@ -592,6 +749,121 @@
       let playToken = 0;
       let rafId = null;
       let popoverCtx = null;
+      const outlineItems = Array.isArray(book.toc) ? book.toc : [];
+      let tocMode = outlineItems.length > 0 ? 'outline' : 'pages';
+      let tocQuery = '';
+
+      if (outlineItems.length > 0) {
+        tocTabs.style.display = 'grid';
+      }
+
+      function setTocOpen(open, persist = true) {
+        document.body.classList.toggle('toc-open', open);
+        tocToggleBtn.classList.toggle('active', open);
+        if (persist) localStorage.setItem('p2cr_toc_open', open ? '1' : '0');
+      }
+
+      // 宽屏默认展开方便快速切换，窄屏默认收起不遮挡书页，记忆用户手动偏好
+      const savedToc = localStorage.getItem('p2cr_toc_open');
+      if (savedToc === '1' || savedToc === '0') {
+        setTocOpen(savedToc === '1' && (window.innerWidth > 1024 || false), false);
+      } else {
+        setTocOpen(window.innerWidth >= 1180 && book.pages.length > 1, false);
+      }
+
+      function jumpToPage(pageIndex) {
+        const target = Math.max(0, Math.min(book.pages.length - 1, pageIndex));
+        if (target !== currentPageIdx) {
+          stopPlayback();
+          currentPageIdx = target;
+          renderPages();
+        }
+        if (window.innerWidth <= 1024) setTocOpen(false, false);
+      }
+
+      function renderToc() {
+        const vis = visiblePageIndices();
+        const visSet = new Set(vis);
+        const q = tocQuery.trim().toLowerCase();
+        tocList.innerHTML = '';
+
+        const sourceList = tocMode === 'outline'
+          ? outlineItems.map(it => ({
+              pageIndex: it.pageIndex,
+              pageNum: it.page,
+              title: it.title,
+              level: it.level || 1,
+              meta: '',
+            }))
+          : book.pages.map((p, idx) => {
+              const regs = p.regions || [];
+              const firstTxt = regs.length > 0 ? String(regs[0].text || '').trim() : '插图页';
+              return {
+                pageIndex: idx,
+                pageNum: p.page || (idx + 1),
+                title: firstTxt,
+                level: 1,
+                meta: `${regs.length} 句`,
+              };
+            });
+
+        tocCount.textContent = tocMode === 'outline' ? `${outlineItems.length} 节` : `${book.pages.length} 页`;
+        tocSearch.style.display = sourceList.length >= 10 ? 'block' : 'none';
+
+        // 章节模式下找出当前页对应的最后一个起始章节
+        let activeOutlineIdx = -1;
+        if (tocMode === 'outline') {
+          sourceList.forEach((it, idx) => {
+            if (it.pageIndex <= vis[vis.length - 1]) activeOutlineIdx = idx;
+          });
+        }
+
+        const filtered = sourceList
+          .map((it, idx) => ({ ...it, origIdx: idx }))
+          .filter(it => !q || it.title.toLowerCase().includes(q) || `p${it.pageNum}`.includes(q) || String(it.pageNum).includes(q));
+
+        if (!filtered.length) {
+          tocList.innerHTML = '<div class="toc-empty">未找到匹配目录项</div>';
+          return;
+        }
+
+        let activeEl = null;
+        filtered.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'toc-item';
+          const isAct = tocMode === 'outline' ? item.origIdx === activeOutlineIdx : visSet.has(item.pageIndex);
+          if (isAct) btn.classList.add('active');
+          if (item.level > 1) btn.style.paddingLeft = `${10 + (item.level - 1) * 14}px`;
+
+          const badge = document.createElement('span');
+          badge.className = 'toc-badge';
+          badge.textContent = `P${item.pageNum}`;
+
+          const body = document.createElement('div');
+          body.className = 'toc-item-body';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'toc-item-title';
+          titleEl.textContent = item.title;
+          body.appendChild(titleEl);
+          if (item.meta) {
+            const metaEl = document.createElement('div');
+            metaEl.className = 'toc-item-meta';
+            metaEl.textContent = item.meta;
+            body.appendChild(metaEl);
+          }
+
+          btn.appendChild(badge);
+          btn.appendChild(body);
+          btn.addEventListener('click', () => jumpToPage(item.pageIndex));
+          tocList.appendChild(btn);
+          if (isAct && !activeEl) activeEl = btn;
+        });
+
+        if (activeEl) {
+          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
 
       if (book.hasTranslations) {
         bilingualBtn.style.display = 'inline-flex';
@@ -1013,6 +1285,7 @@
         frame.className = `book-frame${vis.length === 2 ? ' is-spread' : ''}`;
         vis.forEach(idx => frame.appendChild(buildPageCard(book.pages[idx])));
         stage.appendChild(frame);
+        renderToc();
       }
 
       function goPage(delta) {
@@ -1045,6 +1318,25 @@
 
       document.getElementById('prevPageBtn').addEventListener('click', () => goPage(-1));
       document.getElementById('nextPageBtn').addEventListener('click', () => goPage(1));
+      tocToggleBtn.addEventListener('click', () => setTocOpen(!document.body.classList.contains('toc-open')));
+      tocCloseBtn.addEventListener('click', () => setTocOpen(false));
+      tocBackdrop.addEventListener('click', () => setTocOpen(false, false));
+      tocTabOutline.addEventListener('click', () => {
+        tocMode = 'outline';
+        tocTabOutline.classList.add('active');
+        tocTabPages.classList.remove('active');
+        renderToc();
+      });
+      tocTabPages.addEventListener('click', () => {
+        tocMode = 'pages';
+        tocTabPages.classList.add('active');
+        tocTabOutline.classList.remove('active');
+        renderToc();
+      });
+      tocSearch.addEventListener('input', () => {
+        tocQuery = tocSearch.value;
+        renderToc();
+      });
       spreadBtn.addEventListener('click', () => {
         spreadMode = !spreadMode;
         spreadBtn.classList.toggle('active', spreadMode);
@@ -1153,7 +1445,12 @@
         else if (e.key.toLowerCase() === 'h') hintBtn.click();
         else if (e.key.toLowerCase() === 'd') spreadBtn.click();
         else if (e.key.toLowerCase() === 'l') loopChip.click();
-        else if (e.key === 'Escape') { closePopover(); settingsPopover.classList.remove('open'); }
+        else if (e.key.toLowerCase() === 't') tocToggleBtn.click();
+        else if (e.key === 'Escape') {
+          closePopover();
+          settingsPopover.classList.remove('open');
+          if (window.innerWidth <= 1024) setTocOpen(false, false);
+        }
       });
 
       renderPages();

@@ -1175,8 +1175,28 @@ def main() -> None:
     template_path = Path(__file__).resolve().parent.parent / "templates" / "reader.html"
     template_html = template_path.read_text(encoding="utf-8")
 
+    # 提取 PDF 内置目录书签（若仅导出部分页码，则仅保留落在所选页范围内的条目）
+    page_to_idx = {p_idx + 1: idx for idx, p_idx in enumerate(page_indices)}
+    toc_items: list[dict[str, Any]] = []
+    try:
+        for entry in doc.get_toc(simple=True) or []:
+            if len(entry) < 3:
+                continue
+            lvl, heading, pnum = int(entry[0]), clean_text(str(entry[1])), int(entry[2])
+            if heading and pnum in page_to_idx:
+                toc_items.append(
+                    {
+                        "level": max(1, min(4, lvl)),
+                        "title": heading,
+                        "page": pnum,
+                        "pageIndex": page_to_idx[pnum],
+                    }
+                )
+    except Exception:
+        toc_items = []
+
     book_data = {
-        "schemaVersion": "2.2",
+        "schemaVersion": "2.3",
         "title": title,
         "ttsMode": args.tts,
         "granularity": args.granularity,
@@ -1185,6 +1205,7 @@ def main() -> None:
         "pageCount": len(pages_payload),
         "regionCount": len(flat_regions),
         "wordCount": total_words,
+        "toc": toc_items,
         "glossary": glossary,
         "pages": pages_payload,
     }

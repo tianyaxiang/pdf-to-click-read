@@ -84,6 +84,12 @@ def main() -> None:
     )
     p2.insert_text((290, 815), "2", fontsize=10, color=(0.5, 0.5, 0.5))
 
+    doc.set_toc(
+        [
+            [1, "Unit 1: Morning at the Park", 1],
+            [1, "Unit 1: Two-Column Reading Passage", 2],
+        ]
+    )
     doc.save(str(out))
     print(f"已生成示例 PDF: {out}")
 

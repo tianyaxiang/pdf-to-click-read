@@ -4,7 +4,7 @@
 
 - **Zero CLI memorization**: Just talk to your AI Agent in plain language—it handles OCR, layout detection, translation, vocabulary popovers, neural voice synthesis, and validation automatically.
 - **Natural neural voice by default (`edge-tts`)**: Pre-synthesizes smooth Microsoft neural audio with millisecond word-level karaoke highlighting, working reliably across desktop, iPad, and mobile.
-- **Dedicated reading-app UI**: Eye-care warm paper / light / dark themes, realistic two-page spread with book-spine shading, floating page arrows, and a clean bottom player dock.
+- **Dedicated reading-app UI**: Collapsible left TOC/page sidebar (`T`), eye-care warm paper / light / dark themes, realistic two-page spread with book-spine shading, floating page arrows, and a clean bottom player dock.
 - **Accurate two-column detection**: Built-in recursive XY-Cut column engine handles full-width headers/footers plus two-column body text cleanly on both digital and scanned PDFs.
 - **Smart WebP image compression**: Automatically encodes crisp WebP page images (`quality=76`, max dimension `1600px`)—cutting image size by ~55–70% vs. standard JPEG while keeping a separate 200 DPI pass for OCR accuracy.
 - **Works on macOS & Windows**: Pure prebuilt wheels—no Poppler or Tesseract required. MIT Licensed.
@@ -48,7 +48,7 @@ Your AI Agent automatically runs column-aware extraction (falling back to RapidO
 
 - **Sentence mode**: Tap any sentence to hear natural speech with **synchronized word-by-word highlighting** both on the original book page and in the bottom caption dock.
 - **Word mode**: Switch to "Word" mode in the top bar and tap any English word for pronunciation plus an inline **phonetic & meaning popover**.
-- **Pro reading controls**: Warm paper / light / dark themes, two-page book spread (`D`), mobile swipe gestures, speed control (`0.65x–1.45x`), loop shadowing, and continuous read-along.
+- **TOC & reading controls**: Collapsible left outline/page sidebar (`T`) with instant jump & search, warm paper / light / dark themes, two-page book spread (`D`), mobile swipe gestures, speed control (`0.65x–1.45x`), loop shadowing, and continuous read-along.
 
 ---
 
