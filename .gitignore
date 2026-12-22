@@ -4,6 +4,7 @@ __pycache__/
 dist/
 out/
 *.html
-!templates/reader.html
+!assets/reader.html
+*.zip
 *_assets/
 .DS_Store

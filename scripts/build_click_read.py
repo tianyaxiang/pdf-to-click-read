@@ -1073,12 +1073,18 @@ async def synthesize_edge_tts_with_timings(
     try:
         import edge_tts  # type: ignore
     except ImportError:
-        print("错误：未检测到 edge-tts，请运行 uv run 或 pip install edge-tts。", file=sys.stderr)
-        sys.exit(1)
+        print("  [提示] 未检测到 edge-tts，已自动降级为浏览器内置发音（web）。")
+        return [(None, []) for _ in items], [None] * len(items)
 
     sem = asyncio.Semaphore(4)
+    consecutive_failures = 0
+    offline_aborted = False
 
     async def synth_text(text: str, lang: str, forced_voice: str | None) -> tuple[bytes | None, list[dict[str, Any]]]:
+        nonlocal consecutive_failures, offline_aborted
+        if offline_aborted:
+            return None, []
+
         voice = forced_voice
         if not voice:
             l = lang.lower()
@@ -1091,8 +1097,12 @@ async def synthesize_edge_tts_with_timings(
             else:
                 voice = "en-US-AriaNeural"
         async with sem:
+            if offline_aborted:
+                return None, []
             last_err: Exception | None = None
             for attempt in range(3):
+                if offline_aborted:
+                    return None, []
                 try:
                     tts_input = prepare_tts_text(text)
                     try:
@@ -1116,11 +1126,22 @@ async def synthesize_edge_tts_with_timings(
                                 }
                             )
                     if chunks:
+                        consecutive_failures = 0
                         return b"".join(chunks), boundaries
                 except Exception as exc:
                     last_err = exc
-                    await asyncio.sleep(0.6 * (attempt + 1))
-            print(f"  [警告] edge-tts 合成失败，该句将自动回退浏览器发音: {text[:32]}... ({last_err})")
+                    # 明确的网络/DNS/连接错误在无外网沙箱（如离线豆包/WorkBuddy）快速退出重试
+                    err_msg = str(exc).lower()
+                    if any(k in err_msg for k in ("cannot connect", "name or service", "nodename", "getaddrinfo", "network is unreachable", "clientconnectorerror")):
+                        break
+                    await asyncio.sleep(0.5 * (attempt + 1))
+
+            consecutive_failures += 1
+            if consecutive_failures >= 2 and not offline_aborted:
+                offline_aborted = True
+                print(f"  [提示] 当前环境无法连接微软语音服务（{last_err}），已自动切换为浏览器内置发音（web）完成生成。")
+            elif not offline_aborted:
+                print(f"  [警告] edge-tts 合成失败，该句将自动回退浏览器发音: {text[:32]}... ({last_err})")
             return None, []
 
     primary_results = await asyncio.gather(
@@ -1128,10 +1149,10 @@ async def synthesize_edge_tts_with_timings(
     )
 
     trans_results: list[bytes | None] = [None] * len(items)
-    if bilingual:
+    if bilingual and not offline_aborted:
         async def synth_trans(idx: int, it: dict[str, Any]) -> None:
             tr = it.get("translation", "").strip()
-            if not tr:
+            if not tr or offline_aborted:
                 return
             audio_bytes, _ = await synth_text(tr, "zh-CN", zh_voice)
             trans_results[idx] = audio_bytes
@@ -1435,8 +1456,15 @@ def main() -> None:
     total_words = sum(len(r.get("words") or []) for r in flat_regions)
     has_translations = any(bool(r.get("translation")) for r in flat_regions)
 
-    template_path = Path(__file__).resolve().parent.parent / "templates" / "reader.html"
+    skill_root = Path(__file__).resolve().parent.parent
+    template_path = skill_root / "assets" / "reader.html"
+    if not template_path.exists():
+        template_path = skill_root / "templates" / "reader.html"
     template_html = template_path.read_text(encoding="utf-8")
+
+    effective_tts = args.tts
+    if args.tts == "edge" and flat_regions and synthesized_count == 0:
+        effective_tts = "web"
 
     # 提取 PDF 内置目录书签（若仅导出部分页码，则仅保留落在所选页范围内的条目）
     page_to_idx = {p_idx + 1: idx for idx, p_idx in enumerate(page_indices)}
@@ -1461,7 +1489,7 @@ def main() -> None:
     book_data = {
         "schemaVersion": "2.3",
         "title": title,
-        "ttsMode": args.tts,
+        "ttsMode": effective_tts,
         "granularity": args.granularity,
         "defaultSpread": bool(args.spread),
         "hasTranslations": has_translations,
@@ -1487,7 +1515,7 @@ def main() -> None:
     print(f"生成完成: {output_html} ({size_kb:.1f} KB)")
     print(
         f"  页数: {len(pages_payload)} | 句热区: {len(flat_regions)} | 词热区: {total_words} | "
-        f"TTS: {args.tts} (已合成 {synthesized_count}/{len(flat_regions)})"
+        f"TTS: {effective_tts} (已合成 {synthesized_count}/{len(flat_regions)})"
     )
     print(
         f"  底图压缩: {actual_img_ext} (q={args.image_quality}, max={args.max_image_dim}px) | "

@@ -1,13 +1,13 @@
 # PDF to Click-to-Read (`pdf-to-click-read`)
 
-**Drop any English picture book, two-column textbook, or scanned PDF into your AI Agent, say one sentence, and get a professional click-to-read HTML webpage preserving the original book layout.**
+**Drop any English picture book, two-column textbook, worksheet, or scanned PDF into your AI Agent, say one sentence, and get a professional click-to-read HTML webpage preserving the original book layout.**
 
+- **Universal Agent Skills compatibility**: Follows the `agentskills.io` open standard—works out of the box with **WorkBuddy (CodeBuddy)**, **Doubao / Coze**, **Claude Code**, **Cursor**, **Antigravity**, **Codex**, and **OpenCode**.
 - **Zero CLI memorization**: Just talk to your AI Agent in plain language—it handles OCR, layout detection, translation, vocabulary popovers, neural voice synthesis, and validation automatically.
-- **Natural neural voice by default (`edge-tts`)**: Pre-synthesizes smooth Microsoft neural audio with millisecond word-level karaoke highlighting, working reliably across desktop, iPad, and mobile.
+- **Natural neural voice by default (`edge-tts`)**: Pre-synthesizes smooth Microsoft neural audio with millisecond word-level karaoke highlighting, with fast automatic fallback to browser speech in offline sandboxes.
 - **Dedicated reading-app UI**: Collapsible left TOC/page sidebar (`T`), eye-care warm paper / light / dark themes, realistic two-page spread with book-spine shading, floating page arrows, and a clean bottom player dock.
-- **Accurate two-column detection**: Built-in recursive XY-Cut column engine handles full-width headers/footers plus two-column body text cleanly on both digital and scanned PDFs.
-- **Smart WebP image compression**: Automatically encodes crisp WebP page images (`quality=76`, max dimension `1600px`)—cutting image size by ~55–70% vs. standard JPEG while keeping a separate 200 DPI pass for OCR accuracy.
-- **Works on macOS & Windows**: Pure prebuilt wheels—no Poppler or Tesseract required. MIT Licensed.
+- **Accurate two-column & fill-in-the-blank detection**: Built-in recursive XY-Cut column engine plus vector/pixel blank-line bridging and superscript filtering on both digital and scanned PDFs.
+- **Smart WebP image compression**: Automatically encodes crisp WebP page images (`quality=76`, max dimension `1600px`)—cutting image size by ~55–70% vs. standard JPEG while keeping a separate 200 DPI pass for OCR accuracy. MIT Licensed.
 
 ---
 
@@ -15,13 +15,19 @@
 
 ### 1. Install the Skill into your AI Agent
 
-Works with Claude Code, Cursor, Antigravity, Codex, OpenCode, and other Agent Skills-compatible tools:
+#### Option A: WorkBuddy / Doubao / Coze (Upload `.zip` package)
+1. Download the clean, ready-to-upload **`pdf-to-click-read-skill.zip`** (with `SKILL.md` directly at the zip root):
+   - [GitHub Releases](https://github.com/tianyaxiang/pdf-to-click-read/releases/latest) · [SkillHub CDN](https://skill.newkit.site/skills/pdf-to-click-read)
+2. Import in your client:
+   - **WorkBuddy**: Open **Skills → Upload / Import Local Skill**, and select `pdf-to-click-read-skill.zip` (or extract to `~/.codebuddy/skills/pdf-to-click-read/`).
+   - **Doubao / Coze**: Open **Skills → Import `.zip` Skill**, upload `pdf-to-click-read-skill.zip`, and enable it.
 
+#### Option B: Claude Code / Cursor / Antigravity / Codex / OpenCode (One-line CLI)
 ```bash
 npx skills add tianyaxiang/pdf-to-click-read
 ```
 
-> Make sure [`uv`](https://docs.astral.sh/uv/) is installed once on your machine:
+> Installing [`uv`](https://docs.astral.sh/uv/) once is recommended (falls back to system Python 3.10+ automatically if unavailable):
 > - **macOS**: `brew install uv`
 > - **Windows (PowerShell)**: `winget install astral-sh.uv`
 
@@ -56,31 +62,27 @@ Your AI Agent automatically runs column-aware extraction (falling back to RapidO
 <summary><strong>Advanced CLI Usage (Optional, for developers)</strong></summary>
 
 ```bash
-# 1. Default mode: Microsoft neural voice (edge-tts) + word timings + two-column engine
+# 1. Default mode: Microsoft neural voice (edge-tts) + word timings + two-column/blank engine
 uv run scripts/build_click_read.py book.pdf -o reader.html --title "Unit 1" --spread
 
 # 2. Scanned / picture-book PDF (auto RapidOCR / PaddleOCR PP-OCRv4 + default edge-tts)
 uv run --with rapidocr-onnxruntime scripts/build_click_read.py scanned.pdf -o dist/index.html \
   --ocr auto --spread --external-assets
 
-# 3. Extract reading-order text & vocabulary for automated translation
-uv run --with rapidocr-onnxruntime scripts/build_click_read.py book.pdf --extract-text-only extracted.json
-
-# 4. Bilingual narration with translations & word glossary
+# 3. Bilingual narration with translations & word glossary
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --voice en-US-AriaNeural --translations-json translations.json --bilingual --spread --external-assets
 
-# 5. Extra-compact WebP images (quality 60, max 1200px)
+# 4. Extra-compact WebP images (quality 60, max 1200px)
 uv run scripts/build_click_read.py book.pdf -o reader.html --image-quality 60 --max-image-dim 1200
 
-# 6. Fast offline single-file HTML (browser Web Speech API)
+# 5. Fast offline single-file HTML (browser Web Speech API)
 uv run scripts/build_click_read.py book.pdf -o reader.html --tts web
 
-# 7. Self-hosted OpenAI-compatible Kokoro TTS
-uv run scripts/build_click_read.py book.pdf -o dist/index.html \
-  --tts kokoro --kokoro-url http://127.0.0.1:8880/v1/audio/speech --voice af_heart --external-assets
+# 6. Build standard WorkBuddy / Doubao upload ZIP
+python3 scripts/package_skill.py
 
-# 8. Automated quality check
+# 7. Automated quality check
 python3 scripts/validate_reader.py reader.html   # Windows: py scripts/validate_reader.py reader.html
 ```
 
