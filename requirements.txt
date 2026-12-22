@@ -1,8 +1,6 @@
 # 核心依赖（macOS & Windows 均提供预编译 Wheel，无需 Poppler / Tesseract）
 pymupdf>=1.24.0
+edge-tts>=6.1.0
 
 # 可选：扫描件 / 绘本高精度 OCR（内置 PaddleOCR PP-OCRv4 ONNX 模型）
 # rapidocr-onnxruntime>=1.3.0
-
-# 可选：启用 --tts edge 预合成高质量神经语音及逐词时间戳
-# edge-tts>=6.1.0

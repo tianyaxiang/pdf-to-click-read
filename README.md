@@ -1,10 +1,12 @@
 # PDF to Click-to-Read (`pdf-to-click-read`)
 
-**Drop any English picture book, textbook, or scanned PDF into your AI Agent, say one sentence, and get an interactive click-to-read HTML webpage preserving the original book layout.**
+**Drop any English picture book, two-column textbook, or scanned PDF into your AI Agent, say one sentence, and get a professional click-to-read HTML webpage preserving the original book layout.**
 
-- **Zero CLI memorization**: Just talk to your AI Agent in plain language—it handles OCR, translation, vocabulary popovers, voice synthesis, and validation automatically.
-- **Works on macOS & Windows**: Pure prebuilt wheels—no Poppler or Tesseract setup required.
-- **MIT Licensed**: Free for personal and commercial use.
+- **Zero CLI memorization**: Just talk to your AI Agent in plain language—it handles OCR, layout detection, translation, vocabulary popovers, neural voice synthesis, and validation automatically.
+- **Natural neural voice by default (`edge-tts`)**: Pre-synthesizes smooth Microsoft neural audio with millisecond word-level karaoke highlighting, working reliably across desktop, iPad, and mobile.
+- **Dedicated reading-app UI**: Eye-care warm paper / light / dark themes, realistic two-page spread with book-spine shading, floating page arrows, and a clean bottom player dock.
+- **Accurate two-column detection**: Built-in recursive XY-Cut column engine handles full-width headers/footers plus two-column body text cleanly on both digital and scanned PDFs.
+- **Works on macOS & Windows**: Pure prebuilt wheels—no Poppler or Tesseract required. MIT Licensed.
 
 ---
 
@@ -26,24 +28,24 @@ npx skills add tianyaxiang/pdf-to-click-read
 
 Copy and adapt any of these prompts:
 
-- **Quick single-file reader**:
+- **One-step click-to-read webpage (natural neural voice + word highlighting)**:
   > "Turn `~/Downloads/storybook.pdf` into a click-to-read webpage."
-- **Bilingual kids' picture book (tap-to-define words + bilingual audio + two-page spread)**:
+- **Bilingual kids' picture book (tap-to-define words + bilingual narration + two-page spread)**:
   > "Convert this English picture-book PDF into an interactive reader with tap-to-define Chinese word popovers, English-then-Chinese narration, and two-page spread view."
-- **Mobile & iPad friendly (pre-generated natural voice audio)**:
-  > "Convert this PDF into a click-to-read webpage with pre-generated natural voice audio so it plays reliably on phones and iPads."
-- **Scanned / photo PDF**:
-  > "This is a scanned textbook PDF—auto-OCR it and generate a click-to-read webpage keeping the original page images."
+- **Two-column or scanned textbook PDF**:
+  > "This is a scanned two-column textbook PDF—auto-OCR it and generate a click-to-read webpage keeping the original page images."
 - **Preview specific pages first**:
   > "Turn only pages 1–5 of this PDF into a click-to-read webpage."
+- **Instant offline single-file preview (Web Speech API)**:
+  > "Convert this PDF into a lightweight offline click-to-read HTML using browser speech."
 
 ### 3. Open the HTML file and start reading
 
-Your AI Agent automatically detects digital vs. scanned pages (falling back to RapidOCR / PaddleOCR PP-OCRv4 when needed), generates translations and word definitions on demand, validates every hotspot, and hands you a ready-to-open `.html` file:
+Your AI Agent automatically runs column-aware extraction (falling back to RapidOCR / PaddleOCR PP-OCRv4 for scanned pages), adds translations and word definitions on demand, synthesizes natural audio with word timings, validates every hotspot, and hands you a ready-to-open `.html` file:
 
-- **Sentence mode**: Tap any sentence to hear it read aloud with **synchronized word-by-word karaoke highlighting** and optional Chinese translation.
-- **Word mode**: Switch to "Word" mode and tap any English word for pronunciation plus an inline **phonetic & meaning popover**.
-- **Book controls**: Two-page spread on tablets/desktops (`D`), touch swipe on mobile, speed adjustment (`0.65x–1.45x`), loop-current-sentence shadowing, and continuous read-along.
+- **Sentence mode**: Tap any sentence to hear natural speech with **synchronized word-by-word highlighting** both on the original book page and in the bottom caption dock.
+- **Word mode**: Switch to "Word" mode in the top bar and tap any English word for pronunciation plus an inline **phonetic & meaning popover**.
+- **Pro reading controls**: Warm paper / light / dark themes, two-page book spread (`D`), mobile swipe gestures, speed control (`0.65x–1.45x`), loop shadowing, and continuous read-along.
 
 ---
 
@@ -51,25 +53,28 @@ Your AI Agent automatically detects digital vs. scanned pages (falling back to R
 <summary><strong>Advanced CLI Usage (Optional, for developers)</strong></summary>
 
 ```bash
-# 1. Digital PDF -> single-file HTML (Web Speech API)
-uv run scripts/build_click_read.py book.pdf -o reader.html --title "Unit 1"
+# 1. Default mode: Microsoft neural voice (edge-tts) + word timings + two-column engine
+uv run scripts/build_click_read.py book.pdf -o reader.html --title "Unit 1" --spread
 
-# 2. Scanned PDF (auto RapidOCR / PaddleOCR PP-OCRv4)
-uv run --with rapidocr-onnxruntime scripts/build_click_read.py scanned.pdf -o reader.html --ocr auto --spread
+# 2. Scanned / picture-book PDF (auto RapidOCR / PaddleOCR PP-OCRv4 + default edge-tts)
+uv run --with rapidocr-onnxruntime scripts/build_click_read.py scanned.pdf -o dist/index.html \
+  --ocr auto --spread --external-assets
 
-# 3. Extract text & English vocabulary for automated translation
+# 3. Extract reading-order text & vocabulary for automated translation
 uv run --with rapidocr-onnxruntime scripts/build_click_read.py book.pdf --extract-text-only extracted.json
 
-# 4. Pre-synthesized neural MP3s + word timings + bilingual narration (edge-tts)
-uv run --with edge-tts scripts/build_click_read.py book.pdf -o dist/index.html \
-  --tts edge --voice en-US-AriaNeural \
-  --translations-json translations.json --bilingual --spread --external-assets
+# 4. Bilingual narration with translations & word glossary
+uv run scripts/build_click_read.py book.pdf -o dist/index.html \
+  --voice en-US-AriaNeural --translations-json translations.json --bilingual --spread --external-assets
 
-# 5. Self-hosted OpenAI-compatible Kokoro TTS
+# 5. Fast offline single-file HTML (browser Web Speech API)
+uv run scripts/build_click_read.py book.pdf -o reader.html --tts web
+
+# 6. Self-hosted OpenAI-compatible Kokoro TTS
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --tts kokoro --kokoro-url http://127.0.0.1:8880/v1/audio/speech --voice af_heart --external-assets
 
-# 6. Automated quality check
+# 7. Automated quality check
 python3 scripts/validate_reader.py reader.html   # Windows: py scripts/validate_reader.py reader.html
 ```
 

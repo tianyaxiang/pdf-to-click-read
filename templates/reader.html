@@ -2,128 +2,221 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5" />
   <title>__BOOK_TITLE__ · 互动点读</title>
   <style>
     :root {
-      --bg: #f5f5f6;
+      --desk-bg: #f3efe7;
+      --bar-bg: rgba(255, 253, 249, 0.9);
       --surface: #ffffff;
-      --border: #e4e4e7;
+      --surface-soft: #f5f2eb;
+      --border: rgba(24, 24, 27, 0.1);
+      --text: #1c1917;
+      --muted: #78716c;
+      --brand: #2563eb;
+      --brand-soft: rgba(37, 99, 235, 0.1);
+      --sent-hint-bg: rgba(37, 99, 235, 0.045);
+      --sent-hint-border: rgba(37, 99, 235, 0.25);
+      --sent-hover-bg: rgba(37, 99, 235, 0.12);
+      --sent-active-bg: rgba(245, 158, 11, 0.14);
+      --sent-active-border: rgba(217, 119, 6, 0.72);
+      --word-active-bg: rgba(251, 191, 36, 0.5);
+      --word-active-border: #d97706;
+      --dock-bg: rgba(255, 255, 255, 0.95);
+      --dock-shadow: 0 12px 36px rgba(28, 25, 23, 0.12), 0 1px 3px rgba(28, 25, 23, 0.06);
+      --book-shadow: 0 16px 42px rgba(28, 25, 23, 0.13), 0 2px 8px rgba(28, 25, 23, 0.06);
+    }
+    body[data-theme="light"] {
+      --desk-bg: #f4f4f6;
+      --bar-bg: rgba(255, 255, 255, 0.92);
+      --surface: #ffffff;
+      --surface-soft: #f4f4f5;
       --text: #18181b;
       --muted: #71717a;
-      --accent: #18181b;
-      --sent-hint: rgba(79, 70, 229, 0.05);
-      --sent-hint-border: rgba(79, 70, 229, 0.24);
-      --sent-hover: rgba(79, 70, 229, 0.12);
-      --sent-active-bg: rgba(245, 158, 11, 0.16);
-      --sent-active-border: rgba(217, 119, 6, 0.65);
-      --word-active-bg: rgba(245, 158, 11, 0.45);
-      --word-active-border: #d97706;
+      --dock-bg: rgba(255, 255, 255, 0.95);
     }
+    body[data-theme="dark"] {
+      --desk-bg: #131317;
+      --bar-bg: rgba(24, 24, 29, 0.9);
+      --surface: #1e1e24;
+      --surface-soft: #272730;
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --brand: #60a5fa;
+      --brand-soft: rgba(96, 165, 250, 0.16);
+      --dock-bg: rgba(28, 28, 35, 0.95);
+      --dock-shadow: 0 16px 42px rgba(0, 0, 0, 0.45);
+      --book-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
+    }
+
     * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
       margin: 0;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--desk-bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
+      transition: background 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
     }
+
+    /* 顶部精致导航栏 */
     .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      display: flex;
-      flex-wrap: wrap;
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 54px;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 9px 16px;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
+      padding: 0 18px;
+      background: var(--bar-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .brand-mark {
-      width: 24px; height: 24px; border-radius: 6px;
-      background: #18181b; color: #fff;
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: 12px; font-weight: 700; flex-shrink: 0;
+    .tb-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .book-icon {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(145deg, #27272a, #09090b);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+    }
+    .title-col { min-width: 0; }
+    .book-title {
+      font-size: 14px; font-weight: 600; line-height: 1.25;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .book-sub {
+      font-size: 11px; color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-    .brand-title {
-      font-size: 14px; font-weight: 600;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px;
-    }
-    .brand-meta {
-      font-size: 11.5px; color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .seg {
-      display: inline-flex; align-items: center;
-      background: #f4f4f5; border: 1px solid var(--border); border-radius: 7px; padding: 2px;
-    }
-    .seg button {
-      height: 26px; padding: 0 9px; border: 0; border-radius: 5px;
-      background: transparent; color: var(--muted); font-size: 12px; font-weight: 500;
-      cursor: pointer; transition: all 0.12s ease;
-    }
-    .seg button.active {
-      background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-    }
-    .btn, .select {
-      height: 30px; border-radius: 7px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text);
-      font-size: 12px; font-weight: 500; padding: 0 9px;
-      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
-      transition: all 0.14s ease;
-    }
-    .btn:hover, .select:hover { border-color: #a1a1aa; background: #fafafa; }
-    .btn.primary { background: #18181b; color: #fff; border-color: #18181b; }
-    .btn.primary:hover { background: #27272a; }
-    .btn.active { background: #18181b; color: #fff; border-color: #18181b; }
-    .btn:disabled { opacity: 0.38; cursor: not-allowed; }
-    .sep { width: 1px; height: 16px; background: var(--border); margin: 0 1px; }
-    .page-indicator {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px; color: var(--muted); padding: 0 4px;
       font-variant-numeric: tabular-nums;
     }
-    .stage {
-      max-width: 1440px;
-      margin: 0 auto;
-      padding: 18px 16px 125px;
+
+    /* 中央核心模式胶囊 */
+    .mode-pill {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      padding: 3px; border-radius: 999px;
+    }
+    .mode-pill button {
+      height: 28px; padding: 0 14px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted);
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.16s ease;
+    }
+    .mode-pill button.active {
+      background: var(--surface); color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .tb-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+    .icon-btn {
+      height: 32px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent;
+      color: var(--muted); font-size: 12.5px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 5px;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .icon-btn:hover { background: var(--surface-soft); color: var(--text); border-color: var(--border); }
+    .icon-btn.active { background: var(--brand-soft); color: var(--brand); border-color: rgba(37, 99, 235, 0.22); }
+
+    /* 设置浮层面板 */
+    .settings-popover {
+      position: fixed; top: 62px; right: 18px; z-index: 60;
+      width: 286px; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; box-shadow: var(--dock-shadow);
+      display: none;
+    }
+    .settings-popover.open { display: block; }
+    .sp-row { padding: 9px 0; border-bottom: 1px solid var(--border); }
+    .sp-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .sp-row:first-child { padding-top: 2px; }
+    .sp-label {
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .theme-chip {
+      height: 32px; border-radius: 8px; border: 1.5px solid var(--border);
+      font-size: 12px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      background: var(--surface-soft); color: var(--text);
+    }
+    .theme-chip.active { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip-btn {
+      height: 28px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .chip-btn.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .sp-select {
+      width: 100%; height: 32px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--text); font-size: 12px; padding: 0 8px;
+    }
+
+    /* 中央沉浸式书桌阅读舞台 */
+    .stage-wrap {
+      min-height: 100vh;
+      padding: 72px 68px 156px;
       display: flex;
+      align-items: center;
       justify-content: center;
       touch-action: pan-y;
     }
-    .spread {
+    .book-frame {
       display: flex;
-      align-items: flex-start;
+      align-items: stretch;
       justify-content: center;
-      gap: 14px;
-      width: 100%;
+      border-radius: 12px;
+      box-shadow: var(--book-shadow);
+      overflow: hidden;
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      max-width: 100%;
     }
     .page-card {
       position: relative;
       background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+      width: min(740px, calc(100vw - 140px));
+      max-width: calc(740px * var(--zoom, 1));
+      transition: width 0.15s ease, max-width 0.15s ease;
       overflow: hidden;
-      width: 100%;
-      max-width: calc(760px * var(--zoom, 1));
-      transition: max-width 0.15s ease;
     }
-    .spread.is-spread .page-card {
-      max-width: calc(580px * var(--zoom, 1));
+    .book-frame.is-spread .page-card {
+      width: min(560px, calc((100vw - 150px) / 2));
+      max-width: calc(560px * var(--zoom, 1));
     }
-    .page-badge {
-      position: absolute; right: 10px; top: 10px; z-index: 6;
-      background: rgba(24, 24, 27, 0.68); color: #fff;
+    /* 仿真精装书脊中缝立体阴影 */
+    .book-frame.is-spread .page-card:first-child::after {
+      content: "";
+      position: absolute; top: 0; right: 0; bottom: 0; width: 28px;
+      background: linear-gradient(to left, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.03) 45%, transparent);
+      pointer-events: none; z-index: 8;
+    }
+    .book-frame.is-spread .page-card:last-child::before {
+      content: "";
+      position: absolute; top: 0; left: 0; bottom: 0; width: 24px;
+      background: linear-gradient(to right, rgba(0, 0, 0, 0.11), rgba(0, 0, 0, 0.02) 45%, transparent);
+      pointer-events: none; z-index: 8;
+    }
+    .page-num-pill {
+      position: absolute; bottom: 10px; right: 12px; z-index: 9;
+      background: rgba(24, 24, 27, 0.56); color: #fff;
       font-size: 11px; font-family: ui-monospace, monospace;
-      padding: 2px 7px; border-radius: 999px; pointer-events: none;
+      padding: 2px 8px; border-radius: 999px; pointer-events: none;
     }
+    .book-frame.is-spread .page-card:first-child .page-num-pill {
+      right: auto; left: 12px;
+    }
+
     .page-img {
       display: block; width: 100%; height: auto;
       user-select: none; -webkit-user-drag: none;
@@ -134,209 +227,352 @@
     body.tap-word .hotspot-layer { pointer-events: none; }
 
     .hotspot-rect {
-      position: absolute; border-radius: 4px; cursor: pointer;
-      background: transparent; border: 1px solid transparent;
+      position: absolute; border-radius: 5px; cursor: pointer;
+      background: transparent; border: 1.5px solid transparent;
       transition: background 0.12s ease, border-color 0.12s ease;
     }
     body.show-hints:not(.tap-word) .hotspot-rect {
-      background: var(--sent-hint); border-color: var(--sent-hint-border);
+      background: var(--sent-hint-bg);
+      border-color: var(--sent-hint-border);
+      border-style: dashed;
     }
     .hotspot-rect.hovered {
-      background: var(--sent-hover) !important;
-      border-color: rgba(79, 70, 229, 0.6) !important;
+      background: var(--sent-hover-bg) !important;
+      border-color: rgba(37, 99, 235, 0.65) !important;
+      border-style: solid !important;
     }
     .hotspot-rect.playing {
       background: var(--sent-active-bg) !important;
       border-color: var(--sent-active-border) !important;
+      border-style: solid !important;
     }
 
     .word-rect {
-      position: absolute; border-radius: 3px;
+      position: absolute; border-radius: 4px;
       background: transparent; border: 1px solid transparent;
       transition: background 0.08s ease, border-color 0.08s ease;
     }
     body.tap-word .word-rect { cursor: pointer; }
     body.tap-word.show-hints .word-rect {
-      background: rgba(79, 70, 229, 0.05);
-      border-color: rgba(79, 70, 229, 0.22);
+      background: rgba(37, 99, 235, 0.05);
+      border-color: rgba(37, 99, 235, 0.24);
     }
     body.tap-word .word-rect:hover {
-      background: rgba(79, 70, 229, 0.22) !important;
-      border-color: rgba(79, 70, 229, 0.7) !important;
+      background: rgba(37, 99, 235, 0.22) !important;
+      border-color: rgba(37, 99, 235, 0.75) !important;
     }
     .word-rect.word-active {
       background: var(--word-active-bg) !important;
       border-color: var(--word-active-border) !important;
-      box-shadow: 0 0 0 1.5px rgba(217, 119, 6, 0.28);
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22);
     }
 
-    /* 词旁释义浮窗 */
+    /* 左右大号悬浮翻页箭头 */
+    .nav-arrow {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      z-index: 35; width: 44px; height: 44px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bar-bg);
+      color: var(--text); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+      backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .nav-arrow:hover:not(:disabled) { transform: translateY(-50%) scale(1.06); background: var(--surface); }
+    .nav-arrow:disabled { opacity: 0.25; cursor: not-allowed; }
+    .nav-arrow.left { left: 16px; }
+    .nav-arrow.right { right: 16px; }
+
+    /* 底部专业点读播放舱 */
+    .player-dock {
+      position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+      z-index: 45; width: min(760px, calc(100vw - 24px));
+      background: var(--dock-bg);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--dock-shadow);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 12px 16px 10px;
+    }
+    .dock-caption {
+      min-height: 22px;
+      margin-bottom: 10px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+    }
+    .caption-en {
+      font-size: 14.5px; line-height: 1.55; font-weight: 500;
+      color: var(--text); word-break: break-word;
+    }
+    .caption-en .cw {
+      display: inline; padding: 1px 2px; border-radius: 4px;
+      transition: background 0.08s ease, color 0.08s ease;
+    }
+    .caption-en .cw.active {
+      background: rgba(245, 158, 11, 0.32);
+      color: #92400e;
+    }
+    body[data-theme="dark"] .caption-en .cw.active {
+      background: rgba(251, 191, 36, 0.3);
+      color: #fde68a;
+    }
+    .caption-zh {
+      margin-top: 3px; font-size: 12.5px; color: var(--muted); line-height: 1.45;
+    }
+    .caption-placeholder { font-size: 13px; color: var(--muted); }
+
+    .dock-controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .dock-group { display: flex; align-items: center; gap: 6px; }
+    .dock-chip {
+      height: 30px; padding: 0 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      font-variant-numeric: tabular-nums; transition: all 0.14s ease;
+    }
+    .dock-chip:hover { border-color: var(--brand); }
+    .dock-chip.active { background: var(--brand-soft); color: var(--brand); border-color: rgba(37, 99, 235, 0.3); }
+
+    .play-main {
+      width: 42px; height: 42px; border-radius: 999px;
+      border: 0; background: var(--text); color: var(--surface);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+      transition: transform 0.12s ease;
+    }
+    .play-main:hover { transform: scale(1.06); }
+    .play-step {
+      width: 32px; height: 32px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.12s ease;
+    }
+    .play-step:hover { background: var(--surface-soft); }
+
+    .dock-progress {
+      margin-top: 8px;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; color: var(--muted);
+      font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums;
+    }
+    .progress-slider {
+      flex: 1; accent-color: var(--brand); cursor: pointer; height: 4px;
+    }
+
+    /* 词旁点词查义卡片 */
     .word-popover {
-      position: fixed;
-      z-index: 60;
-      min-width: 210px;
-      max-width: 300px;
-      background: #18181b;
-      color: #fafafa;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 10px;
-      padding: 10px 12px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      position: fixed; z-index: 70;
+      min-width: 224px; max-width: 300px;
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; box-shadow: var(--dock-shadow);
       display: none;
     }
     .word-popover.open { display: block; }
-    .wp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .wp-word { font-size: 15px; font-weight: 600; color: #fff; }
-    .wp-phonetic { font-size: 11.5px; color: #a1a1aa; font-family: ui-monospace, monospace; }
-    .wp-meaning { margin-top: 6px; font-size: 13px; color: #e4e4e7; line-height: 1.5; }
-    .wp-actions { margin-top: 8px; display: flex; gap: 6px; }
+    .wp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .wp-word { font-size: 17px; font-weight: 700; }
+    .wp-phonetic { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 1px; }
+    .wp-speak-icon {
+      width: 30px; height: 30px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--brand-soft); color: var(--brand);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    .wp-meaning {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+      font-size: 13px; line-height: 1.5; color: var(--text);
+    }
+    .wp-actions { margin-top: 10px; display: flex; justify-content: space-between; gap: 6px; }
     .wp-btn {
-      height: 25px; padding: 0 8px; border-radius: 5px;
-      border: 1px solid rgba(255,255,255,0.16);
-      background: rgba(255,255,255,0.08); color: #fff; font-size: 11.5px; cursor: pointer;
+      flex: 1; height: 28px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer;
     }
-    .wp-btn:hover { background: rgba(255,255,255,0.18); }
-
-    /* 底部悬浮字幕控制栏 */
-    .subtitle-bar {
-      position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
-      z-index: 40; width: min(880px, calc(100vw - 24px));
-      background: rgba(24, 24, 27, 0.94); color: #fafafa;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px; padding: 11px 15px;
-      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.24);
-      backdrop-filter: blur(12px);
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    }
-    .sub-text-wrap { min-width: 0; flex: 1; }
-    .sub-label {
-      font-size: 11px; color: #a1a1aa;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 3px;
-    }
-    .sub-text { font-size: 14px; line-height: 1.5; color: #fff; word-break: break-word; }
-    .sub-trans { margin-top: 3px; font-size: 12.5px; color: #d4d4d8; line-height: 1.45; }
-    .sub-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
-    .sub-btn {
-      height: 28px; padding: 0 9px; border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08); color: #fafafa;
-      font-size: 12px; cursor: pointer;
-    }
-    .sub-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .wp-btn.primary { background: var(--text); color: var(--surface); border-color: var(--text); }
 
     @media (max-width: 900px) {
-      .spread.is-spread { flex-direction: column; align-items: center; }
-      .spread.is-spread .page-card { max-width: 100%; }
+      .stage-wrap { padding: 66px 12px 168px; }
+      .page-card { width: 100% !important; max-width: 100% !important; }
+      .book-frame.is-spread { flex-direction: column; }
+      .book-frame.is-spread .page-card:first-child::after,
+      .book-frame.is-spread .page-card:last-child::before { display: none; }
+      .nav-arrow { width: 36px; height: 36px; opacity: 0.82; }
+      .nav-arrow.left { left: 8px; }
+      .nav-arrow.right { right: 8px; }
     }
     @media (max-width: 640px) {
-      .topbar { padding: 8px 10px; }
-      .brand-meta { display: none; }
-      .subtitle-bar { flex-direction: column; align-items: stretch; padding: 10px 12px; }
-      .sub-actions { justify-content: flex-end; }
+      .topbar { grid-template-columns: auto 1fr auto; padding: 0 10px; gap: 6px; }
+      .book-title { max-width: 110px; font-size: 13px; }
+      .book-sub, .hide-sm { display: none; }
+      .player-dock { padding: 10px 12px 9px; border-radius: 15px; }
     }
   </style>
 </head>
-<body class="show-hints">
+<body class="show-hints" data-theme="warm">
+  <!-- 顶部极简导航栏 -->
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark">S</span>
-      <div class="brand-title">__BOOK_TITLE__</div>
-      <div class="brand-meta" id="bookMeta"></div>
+    <div class="tb-left">
+      <div class="book-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+      </div>
+      <div class="title-col">
+        <div class="book-title">__BOOK_TITLE__</div>
+        <div class="book-sub" id="bookMeta"></div>
+      </div>
     </div>
 
-    <div class="controls">
-      <div class="seg" title="切换点句或点词交互模式">
-        <button id="tapSentBtn" class="active">点句</button>
-        <button id="tapWordBtn">点词</button>
-      </div>
+    <div class="mode-pill" role="tablist" aria-label="点读交互模式">
+      <button id="tapSentBtn" class="active" type="button">点句朗读</button>
+      <button id="tapWordBtn" type="button">点词查义</button>
+    </div>
 
-      <span class="sep"></span>
-
-      <button class="btn" id="prevPageBtn" title="上一页 (←)">←</button>
-      <span class="page-indicator" id="pageIndicator">1 / 1</span>
-      <button class="btn" id="nextPageBtn" title="下一页 (→)">→</button>
-      <button class="btn" id="spreadBtn" title="切换单页 / 双页跨页 (D)">双页</button>
-
-      <span class="sep"></span>
-
-      <button class="btn primary" id="readPageBtn" title="朗读本页 (Space)">▶ 朗读</button>
-      <button class="btn" id="modeBtn">单句</button>
-      <button class="btn" id="bilingualBtn" style="display:none;" title="切换双语朗读">双语: 原文</button>
-
-      <select class="select" id="rateSelect" title="语速">
-        <option value="0.65">0.65x</option>
-        <option value="0.8">0.8x</option>
-        <option value="1" selected>1.0x</option>
-        <option value="1.2">1.2x</option>
-        <option value="1.45">1.45x</option>
-      </select>
-
-      <select class="select" id="voiceSelect" title="语音音色" style="display:none;max-width:140px;"></select>
-
-      <button class="btn active" id="hintBtn" title="显示/隐藏热区框 (H)">热区</button>
-      <button class="btn" id="zoomOutBtn" title="缩小">－</button>
-      <button class="btn" id="zoomInBtn" title="放大">＋</button>
+    <div class="tb-right">
+      <button class="icon-btn" id="spreadBtn" title="切换单页 / 双页跨页 (D)" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span class="hide-sm">双页</span>
+      </button>
+      <button class="icon-btn active" id="hintBtn" title="显示/隐藏可点区域框 (H)" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="4 3"/></svg>
+        <span class="hide-sm">热区</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="阅读与朗读设置" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="hide-sm">设置</span>
+      </button>
     </div>
   </header>
 
-  <main class="stage" id="stage"></main>
+  <!-- 弹出式设置抽屉 -->
+  <aside class="settings-popover" id="settingsPopover">
+    <div class="sp-row">
+      <div class="sp-label">护眼纸面主题</div>
+      <div class="theme-grid">
+        <button class="theme-chip active" data-set-theme="warm" type="button">暖纸</button>
+        <button class="theme-chip" data-set-theme="light" type="button">浅灰</button>
+        <button class="theme-chip" data-set-theme="dark" type="button">夜间</button>
+      </div>
+    </div>
+    <div class="sp-row">
+      <div class="sp-label"><span>页面缩放</span><span id="zoomLabel">100%</span></div>
+      <div class="chip-row">
+        <button class="chip-btn" id="zoomOutBtn" type="button">缩小 −</button>
+        <button class="chip-btn" id="zoomResetBtn" type="button">重置</button>
+        <button class="chip-btn" id="zoomInBtn" type="button">放大 ＋</button>
+      </div>
+    </div>
+    <div class="sp-row">
+      <div class="sp-label">朗读循环模式</div>
+      <div class="chip-row">
+        <button class="chip-btn active" data-play-mode="single" type="button">点一句读一句</button>
+        <button class="chip-btn" data-play-mode="continuous" type="button">整本连读</button>
+        <button class="chip-btn" data-play-mode="loop" type="button">单句循环跟读</button>
+      </div>
+    </div>
+    <div class="sp-row" id="voiceRow" style="display:none;">
+      <div class="sp-label">浏览器备用音色</div>
+      <select class="sp-select" id="voiceSelect"></select>
+    </div>
+  </aside>
 
+  <!-- 左右大号悬浮翻页箭头 -->
+  <button class="nav-arrow left" id="prevPageBtn" title="上一页 (←)" type="button">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+  </button>
+  <button class="nav-arrow right" id="nextPageBtn" title="下一页 (→)" type="button">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+  </button>
+
+  <!-- 书本阅读舞台 -->
+  <main class="stage-wrap" id="stage"></main>
+
+  <!-- 词旁查义浮窗 -->
   <div class="word-popover" id="wordPopover">
     <div class="wp-head">
-      <span class="wp-word" id="wpWord"></span>
-      <span class="wp-phonetic" id="wpPhonetic"></span>
+      <div>
+        <div class="wp-word" id="wpWord"></div>
+        <div class="wp-phonetic" id="wpPhonetic"></div>
+      </div>
+      <button class="wp-speak-icon" id="wpSpeakBtn" title="重新发音" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
     </div>
     <div class="wp-meaning" id="wpMeaning"></div>
     <div class="wp-actions">
-      <button class="wp-btn" id="wpSpeakBtn">发音</button>
-      <button class="wp-btn" id="wpSentenceBtn">读整句</button>
-      <button class="wp-btn" id="wpCloseBtn">关闭</button>
+      <button class="wp-btn primary" id="wpSentenceBtn" type="button">朗读所在整句</button>
+      <button class="wp-btn" id="wpCloseBtn" type="button">关闭</button>
     </div>
   </div>
 
-  <div class="subtitle-bar">
-    <div class="sub-text-wrap">
-      <div class="sub-label" id="subLabel">点击句子朗读，或切到「点词」查看释义 · 快捷键 Space / ←→ / R / H / D</div>
-      <div class="sub-text" id="subText">准备就绪</div>
-      <div class="sub-trans" id="subTrans" style="display:none;"></div>
+  <!-- 底部专业点读播放舱 -->
+  <section class="player-dock" aria-label="点读控制栏">
+    <div class="dock-caption">
+      <div class="caption-en" id="captionEn"><span class="caption-placeholder">点击书页上任意句子即可点读发音，或切到顶部「点词查义」点击单个单词</span></div>
+      <div class="caption-zh" id="captionZh" style="display:none;"></div>
     </div>
-    <div class="sub-actions">
-      <button class="sub-btn" id="prevSentBtn">上一句</button>
-      <button class="sub-btn" id="replayBtn">重读</button>
-      <button class="sub-btn" id="stopBtn">停止</button>
-      <button class="sub-btn" id="nextSentBtn">下一句</button>
-      <button class="sub-btn" id="copyBtn">复制</button>
+
+    <div class="dock-controls">
+      <div class="dock-group">
+        <button class="dock-chip" id="rateBtn" title="点击切换语速" type="button">1.0x</button>
+        <button class="dock-chip" id="loopChip" title="开关单句复读 (L)" type="button">复读</button>
+      </div>
+
+      <div class="dock-group">
+        <button class="play-step" id="prevSentBtn" title="上一句" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+        </button>
+        <button class="play-main" id="readPageBtn" title="开始/停止连读本页 (Space)" type="button">
+          <svg id="playIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+        </button>
+        <button class="play-step" id="nextSentBtn" title="下一句" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+        </button>
+      </div>
+
+      <div class="dock-group">
+        <button class="dock-chip" id="bilingualBtn" style="display:none;" type="button">双语: 原+译</button>
+        <button class="dock-chip" id="replayBtn" title="重读当前句 (R)" type="button">重读</button>
+      </div>
     </div>
-  </div>
+
+    <div class="dock-progress">
+      <span id="pageIndicator">1 / 1</span>
+      <input class="progress-slider" id="pageSlider" type="range" min="1" max="1" value="1" aria-label="页码进度" />
+      <span id="sentIndicator">0 句</span>
+    </div>
+  </section>
 
   <script id="book-data" type="application/json">__BOOK_DATA_JSON__</script>
   <script>
     (() => {
       const book = JSON.parse(document.getElementById('book-data').textContent);
       const stage = document.getElementById('stage');
-      const pageIndicator = document.getElementById('pageIndicator');
       const bookMeta = document.getElementById('bookMeta');
-      const subLabel = document.getElementById('subLabel');
-      const subText = document.getElementById('subText');
-      const subTrans = document.getElementById('subTrans');
+      const pageIndicator = document.getElementById('pageIndicator');
+      const sentIndicator = document.getElementById('sentIndicator');
+      const pageSlider = document.getElementById('pageSlider');
+      const captionEn = document.getElementById('captionEn');
+      const captionZh = document.getElementById('captionZh');
       const readPageBtn = document.getElementById('readPageBtn');
-      const modeBtn = document.getElementById('modeBtn');
+      const playIcon = document.getElementById('playIcon');
+      const rateBtn = document.getElementById('rateBtn');
+      const loopChip = document.getElementById('loopChip');
       const bilingualBtn = document.getElementById('bilingualBtn');
       const spreadBtn = document.getElementById('spreadBtn');
-      const rateSelect = document.getElementById('rateSelect');
-      const voiceSelect = document.getElementById('voiceSelect');
       const hintBtn = document.getElementById('hintBtn');
+      const settingsBtn = document.getElementById('settingsBtn');
+      const settingsPopover = document.getElementById('settingsPopover');
+      const voiceRow = document.getElementById('voiceRow');
+      const voiceSelect = document.getElementById('voiceSelect');
       const tapSentBtn = document.getElementById('tapSentBtn');
       const tapWordBtn = document.getElementById('tapWordBtn');
       const wordPopover = document.getElementById('wordPopover');
+      const zoomLabel = document.getElementById('zoomLabel');
 
-      bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 句 · ${book.wordCount || 0} 词`;
+      bookMeta.textContent = `${book.pageCount} 页 · ${book.regionCount} 句`;
+      pageSlider.max = String(Math.max(1, book.pages.length));
 
-      const PLAY_MODES = [
-        { id: 'single', label: '单句' },
-        { id: 'continuous', label: '连读' },
-        { id: 'loop', label: '复读' },
-      ];
+      const RATES = [0.75, 0.9, 1.0, 1.15, 1.35];
       const BILINGUAL_MODES = [
         { id: 'primary', label: '双语: 原文' },
         { id: 'both', label: '双语: 原+译' },
@@ -345,8 +581,8 @@
 
       let currentPageIdx = 0;
       let spreadMode = Boolean(book.defaultSpread) && window.innerWidth > 900 && book.pages.length > 1;
-      let tapMode = 'sentence'; // sentence | word
-      let playModeIdx = 0;
+      let playMode = 'single'; // single | continuous | loop
+      let rateIdx = 2;
       let bilingualIdx = book.hasTranslations ? 1 : 0;
       let currentRegionId = null;
       let isPlaying = false;
@@ -363,19 +599,48 @@
       }
       spreadBtn.classList.toggle('active', spreadMode);
 
+      // 主题持久化
+      const savedTheme = localStorage.getItem('p2cr_theme');
+      if (savedTheme && ['warm', 'light', 'dark'].includes(savedTheme)) {
+        setTheme(savedTheme);
+      }
+
+      function setTheme(theme) {
+        document.body.setAttribute('data-theme', theme);
+        localStorage.setItem('p2cr_theme', theme);
+        document.querySelectorAll('[data-set-theme]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.setTheme === theme);
+        });
+      }
+
+      function setPlayMode(mode) {
+        playMode = mode;
+        loopChip.classList.toggle('active', mode === 'loop');
+        document.querySelectorAll('[data-play-mode]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.playMode === mode);
+        });
+      }
+
+      function setPlayButtonState(playing) {
+        isPlaying = playing;
+        playIcon.innerHTML = playing
+          ? '<rect x="5" y="5" width="14" height="14" rx="2"/>'
+          : '<polygon points="6 3 20 12 6 21 6 3"/>';
+      }
+
       function loadVoices() {
         if (!('speechSynthesis' in window)) return;
         voices = window.speechSynthesis.getVoices() || [];
-        if (book.ttsMode === 'web' && voices.length > 0) {
-          voiceSelect.style.display = 'inline-flex';
+        if (voices.length > 0) {
+          voiceRow.style.display = 'block';
           const prev = voiceSelect.value;
-          voiceSelect.innerHTML = '<option value="">自动音色</option>';
+          voiceSelect.innerHTML = '<option value="">自动匹配音色</option>';
           voices
             .filter(v => /^(en|zh|ja|ko)/i.test(v.lang))
             .forEach(v => {
               const opt = document.createElement('option');
               opt.value = v.name;
-              opt.textContent = `${v.lang} · ${v.name.slice(0, 18)}`;
+              opt.textContent = `${v.lang} · ${v.name.slice(0, 22)}`;
               voiceSelect.appendChild(opt);
             });
           if (prev) voiceSelect.value = prev;
@@ -398,14 +663,55 @@
         return visiblePageIndices().flatMap(i => (book.pages[i] && book.pages[i].regions) || []);
       }
 
+      function renderCaption(region) {
+        if (!region) {
+          captionEn.innerHTML = '<span class="caption-placeholder">点击书页上任意句子即可点读发音</span>';
+          captionZh.style.display = 'none';
+          return;
+        }
+        const words = region.words || [];
+        captionEn.innerHTML = '';
+        if (words.length > 0) {
+          const text = region.text || '';
+          let cursor = 0;
+          words.forEach((w, idx) => {
+            const pos = text.indexOf(w.text, cursor);
+            if (pos > cursor) {
+              captionEn.appendChild(document.createTextNode(text.slice(cursor, pos)));
+            }
+            const span = document.createElement('span');
+            span.className = 'cw';
+            span.dataset.cwIdx = String(idx);
+            span.textContent = w.text;
+            captionEn.appendChild(span);
+            cursor = pos >= 0 ? pos + w.text.length : cursor;
+          });
+          if (cursor < text.length) {
+            captionEn.appendChild(document.createTextNode(text.slice(cursor)));
+          }
+        } else {
+          captionEn.textContent = region.text;
+        }
+
+        if (region.translation) {
+          captionZh.textContent = region.translation;
+          captionZh.style.display = 'block';
+        } else {
+          captionZh.style.display = 'none';
+        }
+      }
+
       function clearWordHighlight() {
         document.querySelectorAll('.word-rect.word-active').forEach(el => el.classList.remove('word-active'));
+        document.querySelectorAll('.cw.active').forEach(el => el.classList.remove('active'));
       }
 
       function highlightWordByIndex(regionId, wordIndex) {
         clearWordHighlight();
-        const el = document.querySelector(`.word-rect[data-rid="${regionId}"][data-widx="${wordIndex}"]`);
-        if (el) el.classList.add('word-active');
+        const box = document.querySelector(`.word-rect[data-rid="${regionId}"][data-widx="${wordIndex}"]`);
+        if (box) box.classList.add('word-active');
+        const cw = captionEn.querySelector(`.cw[data-cw-idx="${wordIndex}"]`);
+        if (cw) cw.classList.add('active');
       }
 
       function updateSentenceHighlight(regionId) {
@@ -417,14 +723,13 @@
 
       function stopPlayback() {
         playToken++;
-        isPlaying = false;
+        setPlayButtonState(false);
         if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
         audioEl.pause();
         audioEl.currentTime = 0;
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         updateSentenceHighlight(null);
         clearWordHighlight();
-        readPageBtn.textContent = '▶ 朗读';
       }
 
       function closePopover() {
@@ -432,11 +737,8 @@
         popoverCtx = null;
       }
 
-      function speakShortText(text, lang, rate, onEnd, myToken, onWordCharIndex) {
-        if (!('speechSynthesis' in window)) {
-          if (onEnd) onEnd();
-          return;
-        }
+      function speakFallback(text, lang, rate, onEnd, myToken, onCharIdx) {
+        if (!('speechSynthesis' in window)) { if (onEnd) onEnd(); return; }
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = lang || 'en-US';
         utter.rate = rate;
@@ -449,12 +751,9 @@
           const best = voices.find(v => v.lang.toLowerCase().startsWith(prefix));
           if (best) utter.voice = best;
         }
-        if (onWordCharIndex) {
+        if (onCharIdx) {
           utter.onboundary = (ev) => {
-            if (myToken !== playToken) return;
-            if (ev.name === 'word' || ev.charIndex !== undefined) {
-              onWordCharIndex(ev.charIndex);
-            }
+            if (myToken === playToken && ev.charIndex !== undefined) onCharIdx(ev.charIndex);
           };
         }
         utter.onend = () => { if (myToken === playToken && onEnd) onEnd(); };
@@ -465,28 +764,26 @@
       function startAudioWordSync(region, myToken) {
         const words = region.words || [];
         if (!words.length) return;
-        const hasRealTimings = words.some(w => typeof w.startMs === 'number');
-
+        const hasReal = words.some(w => typeof w.startMs === 'number');
         const tick = () => {
           if (myToken !== playToken || audioEl.paused) return;
           const nowMs = audioEl.currentTime * 1000;
           let activeIdx = -1;
-          if (hasRealTimings) {
+          if (hasReal) {
             for (let i = 0; i < words.length; i++) {
               const w = words[i];
-              if (typeof w.startMs === 'number' && nowMs >= w.startMs - 30 && nowMs <= (w.endMs || w.startMs + 400) + 60) {
+              if (typeof w.startMs === 'number' && nowMs >= w.startMs - 30 && nowMs <= (w.endMs || w.startMs + 380) + 60) {
                 activeIdx = i;
                 break;
               }
             }
           } else if (audioEl.duration > 0) {
-            // 无逐词时间戳时（如 Kokoro），按字符长度占比平滑推算当前朗读词
-            const progress = audioEl.currentTime / audioEl.duration;
-            const totalChars = words.reduce((acc, w) => acc + Math.max(1, (w.text || '').length), 0);
+            const p = audioEl.currentTime / audioEl.duration;
+            const total = words.reduce((a, w) => a + Math.max(1, (w.text || '').length), 0);
             let acc = 0;
             for (let i = 0; i < words.length; i++) {
               acc += Math.max(1, (words[i].text || '').length);
-              if (acc / totalChars >= progress) { activeIdx = i; break; }
+              if (acc / total >= p) { activeIdx = i; break; }
             }
           }
           if (activeIdx >= 0) highlightWordByIndex(region.id, activeIdx);
@@ -516,33 +813,25 @@
 
         const myToken = ++playToken;
         currentRegionId = region.id;
-        isPlaying = true;
-        readPageBtn.textContent = '■ 停止';
+        setPlayButtonState(true);
         updateSentenceHighlight(region.id);
+        renderCaption(region);
 
         const visibleRegions = getVisibleRegions();
         const idx = visibleRegions.findIndex(r => r.id === region.id);
-        subLabel.textContent = `第 ${region.page} 页 · 第 ${idx + 1}/${visibleRegions.length} 句 · ${region.lang}`;
-        subText.textContent = region.text;
-        if (region.translation) {
-          subTrans.textContent = region.translation;
-          subTrans.style.display = 'block';
-        } else {
-          subTrans.style.display = 'none';
-        }
+        sentIndicator.textContent = `${idx + 1} / ${visibleRegions.length} 句`;
 
-        const rate = parseFloat(rateSelect.value) || 1;
+        const rate = RATES[rateIdx] || 1.0;
         const biMode = book.hasTranslations ? BILINGUAL_MODES[bilingualIdx].id : 'primary';
 
         const finishRegion = () => {
           if (myToken !== playToken) return;
           clearWordHighlight();
-          const pmode = PLAY_MODES[playModeIdx].id;
-          if (pmode === 'loop') {
-            setTimeout(() => { if (myToken === playToken) playRegion(region, forceContinuous); }, 350);
+          if (playMode === 'loop') {
+            setTimeout(() => { if (myToken === playToken) playRegion(region, forceContinuous); }, 360);
             return;
           }
-          if (pmode === 'continuous' || forceContinuous) {
+          if (playMode === 'continuous' || forceContinuous) {
             if (idx >= 0 && idx + 1 < visibleRegions.length) {
               playRegion(visibleRegions[idx + 1], forceContinuous);
               return;
@@ -559,8 +848,7 @@
               }
             }
           }
-          isPlaying = false;
-          readPageBtn.textContent = '▶ 朗读';
+          setPlayButtonState(false);
         };
 
         const playTranslation = () => {
@@ -570,10 +858,10 @@
             audioEl.src = region.audioZh;
             audioEl.playbackRate = rate;
             audioEl.onended = finishRegion;
-            audioEl.onerror = () => speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken);
-            audioEl.play().catch(() => speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken));
+            audioEl.onerror = () => speakFallback(region.translation, 'zh-CN', rate, finishRegion, myToken);
+            audioEl.play().catch(() => speakFallback(region.translation, 'zh-CN', rate, finishRegion, myToken));
           } else {
-            speakShortText(region.translation, 'zh-CN', rate, finishRegion, myToken);
+            speakFallback(region.translation, 'zh-CN', rate, finishRegion, myToken);
           }
         };
 
@@ -592,15 +880,15 @@
             clearWordHighlight();
             afterPrimary();
           };
-          audioEl.onerror = () => speakShortText(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
+          audioEl.onerror = () => speakFallback(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
             const wi = mapCharIndexToWordIdx(region, ci);
             if (wi >= 0) highlightWordByIndex(region.id, wi);
           });
           audioEl.play()
             .then(() => startAudioWordSync(region, myToken))
-            .catch(() => speakShortText(region.text, region.lang, rate, afterPrimary, myToken));
+            .catch(() => speakFallback(region.text, region.lang, rate, afterPrimary, myToken));
         } else {
-          speakShortText(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
+          speakFallback(region.text, region.lang, rate, afterPrimary, myToken, (ci) => {
             const wi = mapCharIndexToWordIdx(region, ci);
             if (wi >= 0) highlightWordByIndex(region.id, wi);
           });
@@ -620,24 +908,26 @@
         document.getElementById('wpMeaning').textContent =
           entry && entry.meaning
             ? entry.meaning
-            : (region.translation ? `所属句译：${region.translation}` : '已朗读单词（传入 --translations-json 可展示精准词典释义）');
+            : (region.translation ? `句译参考：${region.translation}` : '点击「朗读所在整句」可听自然语境发音');
 
         const rect = anchorEl.getBoundingClientRect();
-        const popW = 240;
-        const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left));
-        const top = rect.bottom + 8 + 120 > window.innerHeight ? Math.max(60, rect.top - 125) : rect.bottom + 8;
+        const popW = 260;
+        const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - 20));
+        const top = rect.bottom + 145 > window.innerHeight ? Math.max(62, rect.top - 142) : rect.bottom + 8;
         wordPopover.style.left = `${left}px`;
         wordPopover.style.top = `${top}px`;
         wordPopover.classList.add('open');
         popoverCtx = { region, wordObj, wordIdx };
 
-        subLabel.textContent = `点词发音 · 第 ${region.page} 页`;
-        subText.textContent = wordObj.text;
-        subTrans.style.display = entry && entry.meaning ? 'block' : 'none';
-        if (entry && entry.meaning) subTrans.textContent = entry.meaning;
+        captionEn.textContent = wordObj.text;
+        if (entry && entry.meaning) {
+          captionZh.textContent = `${entry.phonetic ? entry.phonetic + ' ' : ''}${entry.meaning}`;
+          captionZh.style.display = 'block';
+        } else {
+          captionZh.style.display = 'none';
+        }
 
-        const rate = parseFloat(rateSelect.value) || 1;
-        speakShortText(wordObj.text, region.lang || 'en-US', rate, null, myToken);
+        speakFallback(wordObj.text, region.lang || 'en-US', RATES[rateIdx] || 1.0, null, myToken);
       }
 
       function buildPageCard(page) {
@@ -645,10 +935,10 @@
         card.className = 'page-card';
         card.style.setProperty('--zoom', String(zoom));
 
-        const badge = document.createElement('div');
-        badge.className = 'page-badge';
-        badge.textContent = `P.${page.page}`;
-        card.appendChild(badge);
+        const numPill = document.createElement('div');
+        numPill.className = 'page-num-pill';
+        numPill.textContent = String(page.page);
+        card.appendChild(numPill);
 
         const img = document.createElement('img');
         img.className = 'page-img';
@@ -658,7 +948,6 @@
 
         const sentLayer = document.createElement('div');
         sentLayer.className = 'hotspot-layer';
-
         const wordLayer = document.createElement('div');
         wordLayer.className = 'word-layer';
 
@@ -668,7 +957,6 @@
             const box = document.createElement('div');
             box.className = 'hotspot-rect';
             box.dataset.rid = region.id;
-            box.title = region.text;
             box.style.left = `${(x0 * 100).toFixed(3)}%`;
             box.style.top = `${(y0 * 100).toFixed(3)}%`;
             box.style.width = `${Math.max(0.5, (x1 - x0) * 100).toFixed(3)}%`;
@@ -689,7 +977,6 @@
             wbox.className = 'word-rect';
             wbox.dataset.rid = region.id;
             wbox.dataset.widx = String(wIdx);
-            wbox.title = w.text;
             wbox.style.left = `${(wx0 * 100).toFixed(3)}%`;
             wbox.style.top = `${(wy0 * 100).toFixed(3)}%`;
             wbox.style.width = `${Math.max(0.4, (wx1 - wx0) * 100).toFixed(3)}%`;
@@ -714,14 +1001,18 @@
           vis.length === 2
             ? `${vis[0] + 1}-${vis[1] + 1} / ${book.pages.length}`
             : `${vis[0] + 1} / ${book.pages.length}`;
+        pageSlider.value = String(vis[0] + 1);
         document.getElementById('prevPageBtn').disabled = vis[0] === 0;
         document.getElementById('nextPageBtn').disabled = vis[vis.length - 1] >= book.pages.length - 1;
 
+        const visRegs = getVisibleRegions();
+        sentIndicator.textContent = `${visRegs.length} 句`;
+
         stage.innerHTML = '';
-        const wrap = document.createElement('div');
-        wrap.className = `spread${vis.length === 2 ? ' is-spread' : ''}`;
-        vis.forEach(idx => wrap.appendChild(buildPageCard(book.pages[idx])));
-        stage.appendChild(wrap);
+        const frame = document.createElement('div');
+        frame.className = `book-frame${vis.length === 2 ? ' is-spread' : ''}`;
+        vis.forEach(idx => frame.appendChild(buildPageCard(book.pages[idx])));
+        stage.appendChild(frame);
       }
 
       function goPage(delta) {
@@ -735,13 +1026,22 @@
         }
       }
 
-      // 触控左右滑动翻页（手机 / iPad）
+      // 触控滑动翻页
       let touchStartX = 0;
       stage.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
       stage.addEventListener('touchend', (e) => {
         const dx = e.changedTouches[0].clientX - touchStartX;
         if (Math.abs(dx) > 65) goPage(dx < 0 ? 1 : -1);
       }, { passive: true });
+
+      pageSlider.addEventListener('input', () => {
+        const target = Math.max(0, Math.min(book.pages.length - 1, Number(pageSlider.value) - 1));
+        if (target !== currentPageIdx) {
+          stopPlayback();
+          currentPageIdx = target;
+          renderPages();
+        }
+      });
 
       document.getElementById('prevPageBtn').addEventListener('click', () => goPage(-1));
       document.getElementById('nextPageBtn').addEventListener('click', () => goPage(1));
@@ -752,56 +1052,70 @@
       });
 
       tapSentBtn.addEventListener('click', () => {
-        tapMode = 'sentence';
         document.body.classList.remove('tap-word');
         tapSentBtn.classList.add('active');
         tapWordBtn.classList.remove('active');
         closePopover();
       });
       tapWordBtn.addEventListener('click', () => {
-        tapMode = 'word';
         document.body.classList.add('tap-word');
         tapWordBtn.classList.add('active');
         tapSentBtn.classList.remove('active');
+      });
+
+      hintBtn.addEventListener('click', () => {
+        const on = document.body.classList.toggle('show-hints');
+        hintBtn.classList.toggle('active', on);
+      });
+
+      settingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settingsPopover.classList.toggle('open');
+      });
+      document.addEventListener('click', (e) => {
+        if (settingsPopover.classList.contains('open') && !settingsPopover.contains(e.target) && e.target !== settingsBtn) {
+          settingsPopover.classList.remove('open');
+        }
+        if (wordPopover.classList.contains('open') && !wordPopover.contains(e.target)) {
+          closePopover();
+        }
+      });
+
+      document.querySelectorAll('[data-set-theme]').forEach(btn => {
+        btn.addEventListener('click', () => setTheme(btn.dataset.setTheme));
+      });
+      document.querySelectorAll('[data-play-mode]').forEach(btn => {
+        btn.addEventListener('click', () => setPlayMode(btn.dataset.playMode));
+      });
+
+      function applyZoom(val) {
+        zoom = Math.max(0.7, Math.min(1.5, +val.toFixed(2)));
+        zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+        document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
+      }
+      document.getElementById('zoomInBtn').addEventListener('click', () => applyZoom(zoom + 0.15));
+      document.getElementById('zoomOutBtn').addEventListener('click', () => applyZoom(zoom - 0.15));
+      document.getElementById('zoomResetBtn').addEventListener('click', () => applyZoom(1));
+
+      rateBtn.addEventListener('click', () => {
+        rateIdx = (rateIdx + 1) % RATES.length;
+        rateBtn.textContent = `${RATES[rateIdx].toFixed(2).replace(/\.00$/, '.0').replace(/0$/, '')}x`;
+        if (isPlaying && !audioEl.paused) audioEl.playbackRate = RATES[rateIdx];
+      });
+
+      loopChip.addEventListener('click', () => {
+        setPlayMode(playMode === 'loop' ? 'single' : 'loop');
+      });
+
+      bilingualBtn.addEventListener('click', () => {
+        bilingualIdx = (bilingualIdx + 1) % BILINGUAL_MODES.length;
+        bilingualBtn.textContent = BILINGUAL_MODES[bilingualIdx].label;
       });
 
       readPageBtn.addEventListener('click', () => {
         if (isPlaying) { stopPlayback(); return; }
         const regs = getVisibleRegions();
         if (regs.length > 0) playRegion(regs[0], true);
-      });
-      modeBtn.addEventListener('click', () => {
-        playModeIdx = (playModeIdx + 1) % PLAY_MODES.length;
-        modeBtn.textContent = PLAY_MODES[playModeIdx].label;
-      });
-      bilingualBtn.addEventListener('click', () => {
-        bilingualIdx = (bilingualIdx + 1) % BILINGUAL_MODES.length;
-        bilingualBtn.textContent = BILINGUAL_MODES[bilingualIdx].label;
-      });
-      hintBtn.addEventListener('click', () => {
-        const on = document.body.classList.toggle('show-hints');
-        hintBtn.classList.toggle('active', on);
-      });
-      document.getElementById('zoomInBtn').addEventListener('click', () => {
-        zoom = Math.min(1.6, +(zoom + 0.15).toFixed(2));
-        document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
-      });
-      document.getElementById('zoomOutBtn').addEventListener('click', () => {
-        zoom = Math.max(0.65, +(zoom - 0.15).toFixed(2));
-        document.querySelectorAll('.page-card').forEach(el => el.style.setProperty('--zoom', String(zoom)));
-      });
-
-      document.getElementById('wpSpeakBtn').addEventListener('click', () => {
-        if (!popoverCtx) return;
-        const myToken = ++playToken;
-        speakShortText(popoverCtx.wordObj.text, popoverCtx.region.lang || 'en-US', parseFloat(rateSelect.value) || 1, null, myToken);
-      });
-      document.getElementById('wpSentenceBtn').addEventListener('click', () => {
-        if (popoverCtx) playRegion(popoverCtx.region, false);
-      });
-      document.getElementById('wpCloseBtn').addEventListener('click', closePopover);
-      document.addEventListener('click', (e) => {
-        if (wordPopover.classList.contains('open') && !wordPopover.contains(e.target)) closePopover();
       });
 
       function stepSentence(delta) {
@@ -819,16 +1133,16 @@
         const found = regs.find(r => r.id === currentRegionId) || regs[0];
         if (found) playRegion(found, false);
       });
-      document.getElementById('stopBtn').addEventListener('click', stopPlayback);
-      document.getElementById('copyBtn').addEventListener('click', async () => {
-        const text = subText.textContent || '';
-        if (text && navigator.clipboard) {
-          await navigator.clipboard.writeText(text);
-          const btn = document.getElementById('copyBtn');
-          btn.textContent = '已复制';
-          setTimeout(() => { btn.textContent = '复制'; }, 1200);
-        }
+
+      document.getElementById('wpSpeakBtn').addEventListener('click', () => {
+        if (!popoverCtx) return;
+        const myToken = ++playToken;
+        speakFallback(popoverCtx.wordObj.text, popoverCtx.region.lang || 'en-US', RATES[rateIdx] || 1.0, null, myToken);
       });
+      document.getElementById('wpSentenceBtn').addEventListener('click', () => {
+        if (popoverCtx) playRegion(popoverCtx.region, false);
+      });
+      document.getElementById('wpCloseBtn').addEventListener('click', closePopover);
 
       window.addEventListener('keydown', (e) => {
         if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
@@ -838,7 +1152,8 @@
         else if (e.key.toLowerCase() === 'r') document.getElementById('replayBtn').click();
         else if (e.key.toLowerCase() === 'h') hintBtn.click();
         else if (e.key.toLowerCase() === 'd') spreadBtn.click();
-        else if (e.key === 'Escape') closePopover();
+        else if (e.key.toLowerCase() === 'l') loopChip.click();
+        else if (e.key === 'Escape') { closePopover(); settingsPopover.classList.remove('open'); }
       });
 
       renderPages();

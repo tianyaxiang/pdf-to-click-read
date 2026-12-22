@@ -3,21 +3,18 @@
 # requires-python = ">=3.10,<3.14"
 # dependencies = [
 #   "pymupdf>=1.24.0",
+#   "edge-tts>=6.1.0",
 # ]
 # ///
 """
-pdf-to-click-read v2.0:
-将任意 PDF（电子教材 / 扫描绘本 / 英文读物）转换为原版热区点读 HTML 网页。
+pdf-to-click-read v2.2:
+将任意 PDF（电子教材 / 扫描绘本 / 双栏读物）转换为专业互动点读 HTML 网页。
 
-三层智能解析管线：
-1. 电子 PDF 原生矢量层（PyMuPDF）：零错字提取句级 + 词级精确坐标；
-2. 扫描件 / 绘本图片页自动 OCR（RapidOCR / PaddleOCR PP-OCRv4 ONNX）：复杂彩色背景与中英混排高精度识别；
-3. 外部坐标与双语释义注入（--regions-json / --translations-json）：支持视觉大模型校对、整句翻译与词典释义。
-
-三合一 TTS + 逐词同步高亮：
-- web（默认零依赖单文件，支持 Web Speech onboundary 逐词高亮）
-- edge（edge-tts 预合成 MP3 + 毫秒级 WordBoundary 时间轴，支持中英双语音频）
-- kokoro（OpenAI 兼容 Kokoro TTS 服务，支持中英双语音频）
+核心能力：
+1. PyMuPDF + RapidOCR (PaddleOCR PP-OCRv4) 双路解析，支持 macOS & Windows 零系统依赖；
+2. 递归 XY-Cut 垂直沟槽分栏引擎：精准识别通栏 + 左右双栏 / 多栏 / 跨页扫描版面，杜绝左右栏混读；
+3. 默认使用 Microsoft Edge 神经语音（edge-tts）预合成自然人声 MP3 + 毫秒级逐词高亮时间轴，
+   同时支持 --tts web（免联网单文件）与 --tts kokoro（自建 OpenAI 兼容语音服务）。
 """
 
 from __future__ import annotations
@@ -33,7 +30,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-# Windows 控制台默认可能为 GBK，强制切换 UTF-8 避免打印中文或符号报错
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -44,7 +40,7 @@ for _stream in (sys.stdout, sys.stderr):
 try:
     import pymupdf as fitz
 except ImportError:
-    print("错误：未检测到 PyMuPDF。请运行 pip install pymupdf 或使用 uv run 运行。", file=sys.stderr)
+    print("错误：未检测到 PyMuPDF。请运行 uv run 或 pip install pymupdf。", file=sys.stderr)
     sys.exit(1)
 
 SENTENCE_SPLIT_RE = re.compile(
@@ -141,7 +137,6 @@ def join_fragments(prev: str, nxt: str) -> str:
 
 
 def estimate_word_boxes_in_rect(text: str, rect: list[float]) -> list[dict[str, Any]]:
-    """当 OCR 仅提供行框时，按字符位置比例派生精准词级热区框。"""
     x0, y0, x1, y1 = rect
     width = x1 - x0
     total_len = max(1, len(text))
@@ -193,7 +188,6 @@ def match_native_words(
     seg_rect: list[float],
     seg_text: str,
 ) -> list[dict[str, Any]]:
-    """将 PyMuPDF 原生词框精确归属到所属句子片段。"""
     sx0, sy0, sx1, sy1 = seg_rect
     matched: list[dict[str, Any]] = []
     for pw in page_words:
@@ -201,31 +195,278 @@ def match_native_words(
         cx = (wx0 + wx1) / 2.0
         cy = (wy0 + wy1) / 2.0
         if sx0 - 0.008 <= cx <= sx1 + 0.008 and sy0 - 0.006 <= cy <= sy1 + 0.006:
-            matched.append(
-                {
-                    "text": pw["text"],
-                    "clean": pw["clean"],
-                    "rect": pw["rect"],
-                }
-            )
+            matched.append({"text": pw["text"], "clean": pw["clean"], "rect": pw["rect"]})
     if matched:
         return matched
     return estimate_word_boxes_in_rect(seg_text, seg_rect)
 
 
-def group_lines_to_regions(
-    all_lines: list[dict[str, Any]],
+# =====================================================================
+# 左右双栏 / 多栏版面识别与阅读顺序引擎（递归 XY-Cut + 通栏剥离）
+# =====================================================================
+
+def merge_same_line_fragments(lines: list[dict[str, Any]], page_w: float) -> list[dict[str, Any]]:
+    """
+    合并同一栏内同一水平线上的紧邻碎片（OCR 或 PDF 局部 span 切碎），
+    但绝不跨越分栏空白沟槽合并（水平间距阈值严格限制在 1.6 倍字高以内且不超过页宽 4%）。
+    """
+    if len(lines) <= 1:
+        return lines
+    ordered = sorted(lines, key=lambda it: (it["bbox"][1], it["bbox"][0]))
+    merged: list[dict[str, Any]] = []
+
+    for item in ordered:
+        b = item["bbox"]
+        h = max(6.0, b[3] - b[1])
+        placed = False
+        # 仅尝试与垂直高度高度重合且紧邻在左侧的条目合并
+        best_idx = -1
+        best_gap = 1e9
+        for idx in range(len(merged) - 1, max(-1, len(merged) - 12), -1):
+            mb = merged[idx]["bbox"]
+            mh = max(6.0, mb[3] - mb[1])
+            v_overlap = min(b[3], mb[3]) - max(b[1], mb[1])
+            if v_overlap < min(h, mh) * 0.55:
+                continue
+            h_gap = b[0] - mb[2]
+            max_join_gap = min(max(h, mh) * 1.65, page_w * 0.04)
+            if -min(h, mh) * 0.3 <= h_gap <= max_join_gap and h_gap < best_gap:
+                best_gap = h_gap
+                best_idx = idx
+        if best_idx >= 0:
+            prev = merged[best_idx]
+            pb = prev["bbox"]
+            prev["text"] = join_fragments(prev["text"], item["text"])
+            prev["bbox"] = (min(pb[0], b[0]), min(pb[1], b[1]), max(pb[2], b[2]), max(pb[3], b[3]))
+            prev["size"] = (prev["size"] + item["size"]) / 2.0
+            placed = True
+        if not placed:
+            merged.append(dict(item))
+    return merged
+
+
+def find_vertical_gutter(
+    lines: list[dict[str, Any]],
+    region_x0: float,
+    region_x1: float,
+    page_w: float,
+) -> float | None:
+    """
+    在当前水平带内使用水平投影寻找最宽的垂直空白分栏沟槽（Column Gutter）。
+    仅当沟槽位于 [22%, 78%] 宽度区间内、宽度 >= 页宽 2.2%，且左右两侧均有文本行时判定为双栏。
+    """
+    if len(lines) < 2:
+        return None
+    span_w = region_x1 - region_x0
+    if span_w < page_w * 0.42:
+        return None
+
+    # 收集并合并所有行在 X 轴的覆盖区间
+    intervals = sorted((it["bbox"][0], it["bbox"][2]) for it in lines)
+    covered: list[list[float]] = []
+    for x0, x1 in intervals:
+        if not covered or x0 > covered[-1][1]:
+            covered.append([x0, x1])
+        else:
+            covered[-1][1] = max(covered[-1][1], x1)
+
+    if len(covered) < 2:
+        return None
+
+    min_gutter = max(page_w * 0.022, 12.0)
+    search_left = region_x0 + span_w * 0.22
+    search_right = region_x0 + span_w * 0.78
+    mid = (region_x0 + region_x1) / 2.0
+
+    best_cut: float | None = None
+    best_score = -1.0
+
+    for i in range(len(covered) - 1):
+        g_left = covered[i][1]
+        g_right = covered[i + 1][0]
+        g_width = g_right - g_left
+        if g_width < min_gutter:
+            continue
+        cut_x = (g_left + g_right) / 2.0
+        if not (search_left <= cut_x <= search_right):
+            continue
+        left_count = sum(1 for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 < cut_x)
+        right_count = len(lines) - left_count
+        if left_count == 0 or right_count == 0:
+            continue
+        # 优先宽沟槽且靠近中轴（对标准双栏和跨页扫描页极其精准）
+        center_bonus = 1.0 - abs(cut_x - mid) / (span_w * 0.6)
+        score = g_width * (0.65 + 0.35 * max(0.0, center_bonus))
+        if score > best_score:
+            best_score = score
+            best_cut = cut_x
+
+    return best_cut
+
+
+def split_into_column_groups(
+    lines: list[dict[str, Any]],
+    page_w: float,
+    depth: int = 0,
+) -> list[list[dict[str, Any]]]:
+    """
+    递归分栏（XY-Cut）：
+    1. 先把跨越中轴的宽通栏元素（如页顶通栏标题、页底通栏注释）作为分割锚点，将页面切成上下若干独立区段；
+    2. 在每个非通栏区段内检测垂直空白沟槽，递归切分左栏与右栏，严格保证「先读完左栏、再读右栏」。
+    """
+    if len(lines) <= 1 or depth > 3:
+        return [sorted(lines, key=lambda it: (it["bbox"][1], it["bbox"][0]))] if lines else []
+
+    x_min = min(it["bbox"][0] for it in lines)
+    x_max = max(it["bbox"][2] for it in lines)
+    span_w = x_max - x_min
+
+    # 先尝试在当前区段整体找垂直沟槽（无跨栏通栏干扰时最直接）
+    cut_x = find_vertical_gutter(lines, x_min, x_max, page_w)
+    if cut_x is not None:
+        left_lines = [it for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 < cut_x]
+        right_lines = [it for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 >= cut_x]
+        return split_into_column_groups(left_lines, page_w, depth + 1) + split_into_column_groups(right_lines, page_w, depth + 1)
+
+    # 若整体存在通栏元素遮挡了中轴（例如“顶部通栏标题/副标题 + 下方双栏正文 + 底部通栏”），
+    # 先用不跨中轴的候选行反推真实双栏沟槽，再精准剥离跨沟槽的通栏行及其折行尾句
+    mid = (x_min + x_max) / 2.0
+    by_y = sorted(lines, key=lambda it: (it["bbox"][1], it["bbox"][0]))
+    non_cross = [
+        it for it in by_y
+        if not (it["bbox"][0] < mid - span_w * 0.03 and it["bbox"][2] > mid + span_w * 0.03)
+    ]
+    probe_cut = (
+        find_vertical_gutter(non_cross, x_min, x_max, page_w)
+        if len(non_cross) >= 2
+        else None
+    )
+
+    wide_thresh = max(span_w * 0.58, page_w * 0.52)
+
+    def has_side_peer(idx: int) -> bool:
+        b = by_y[idx]["bbox"]
+        h = max(8.0, b[3] - b[1])
+        for j, other in enumerate(by_y):
+            if j == idx:
+                continue
+            ob = other["bbox"]
+            oh = max(8.0, ob[3] - ob[1])
+            v_ov = min(b[3], ob[3]) - max(b[1], ob[1])
+            if v_ov >= min(h, oh) * 0.45 and (ob[0] > b[2] + 8.0 or ob[2] < b[0] - 8.0):
+                return True
+        return False
+
+    spanner_flags = [False] * len(by_y)
+    if probe_cut is not None:
+        for i, it in enumerate(by_y):
+            b = it["bbox"]
+            if b[0] < probe_cut - 2.0 and b[2] > probe_cut + 2.0:
+                spanner_flags[i] = True
+    else:
+        for i, it in enumerate(by_y):
+            b = it["bbox"]
+            if (b[2] - b[0]) >= wide_thresh and b[0] < mid - span_w * 0.06 and b[2] > mid + span_w * 0.06:
+                spanner_flags[i] = True
+
+    # 折行尾句归并保护：紧贴在通栏行下方、左对齐一致且无右侧并排行时，归属同一通栏段落
+    for i in range(1, len(by_y)):
+        if spanner_flags[i] or not spanner_flags[i - 1]:
+            continue
+        pb = by_y[i - 1]["bbox"]
+        cb = by_y[i]["bbox"]
+        line_h = max(pb[3] - pb[1], cb[3] - cb[1], 10.0)
+        v_gap = cb[1] - pb[3]
+        same_left = abs(cb[0] - pb[0]) <= max(20.0, page_w * 0.035)
+        if -line_h * 0.3 <= v_gap <= line_h * 1.25 and same_left and not has_side_peer(i):
+            spanner_flags[i] = True
+
+    if any(spanner_flags) and not all(spanner_flags):
+        segments: list[tuple[bool, list[dict[str, Any]]]] = []
+        for it, fw in zip(by_y, spanner_flags):
+            if not segments or segments[-1][0] != fw:
+                segments.append((fw, [it]))
+            else:
+                segments[-1][1].append(it)
+        if len(segments) > 1:
+            result: list[list[dict[str, Any]]] = []
+            for fw, seg_lines in segments:
+                if fw:
+                    result.append(sorted(seg_lines, key=lambda it: (it["bbox"][1], it["bbox"][0])))
+                else:
+                    result.extend(split_into_column_groups(seg_lines, page_w, depth + 1))
+            return result
+
+    # 再尝试按较大垂直空白带切分上下区段（应对不同栏布局的上下分节），并合并沟槽一致的相邻双栏带
+    if len(by_y) >= 4:
+        avg_h = sum(max(8.0, it["bbox"][3] - it["bbox"][1]) for it in by_y) / len(by_y)
+        y_intervals = sorted((it["bbox"][1], it["bbox"][3]) for it in by_y)
+        y_cov: list[list[float]] = []
+        for y0, y1 in y_intervals:
+            if not y_cov or y0 > y_cov[-1][1]:
+                y_cov.append([y0, y1])
+            else:
+                y_cov[-1][1] = max(y_cov[-1][1], y1)
+
+        cuts = []
+        for i in range(len(y_cov) - 1):
+            if y_cov[i + 1][0] - y_cov[i][1] >= avg_h * 1.35:
+                cuts.append((y_cov[i][1] + y_cov[i + 1][0]) / 2.0)
+        if cuts:
+            bands: list[list[dict[str, Any]]] = []
+            prev_c = -1e9
+            for c in cuts + [1e9]:
+                band = [it for it in by_y if prev_c <= (it["bbox"][1] + it["bbox"][3]) / 2.0 < c]
+                if band:
+                    bands.append(band)
+                prev_c = c
+            if len(bands) > 1:
+                band_cuts = [
+                    find_vertical_gutter(
+                        b,
+                        min(x["bbox"][0] for x in b),
+                        max(x["bbox"][2] for x in b),
+                        page_w,
+                    )
+                    for b in bands
+                ]
+                if any(c is not None for c in band_cuts):
+                    merged_bands: list[list[dict[str, Any]]] = []
+                    merged_cuts: list[float | None] = []
+                    for b, bc in zip(bands, band_cuts):
+                        if (
+                            merged_bands
+                            and bc is not None
+                            and merged_cuts[-1] is not None
+                            and abs(bc - merged_cuts[-1]) <= page_w * 0.05
+                        ):
+                            merged_bands[-1].extend(b)
+                        else:
+                            merged_bands.append(list(b))
+                            merged_cuts.append(bc)
+                    if len(merged_bands) > 1 or merged_cuts[0] is not None:
+                        out: list[list[dict[str, Any]]] = []
+                        for b in merged_bands:
+                            out.extend(split_into_column_groups(b, page_w, depth + 1))
+                        return out
+
+    return [by_y]
+
+
+def group_column_lines_to_regions(
+    col_lines: list[dict[str, Any]],
     page_words: list[dict[str, Any]] | None,
     w: float,
     h: float,
     granularity: str,
     default_lang: str,
 ) -> list[dict[str, Any]]:
-    all_lines.sort(key=lambda it: (round(it["bbox"][1] / 6), it["bbox"][0]))
+    """在单个逻辑栏内部按阅读顺序聚合句子或行热区（绝不跨栏合并）。"""
+    ordered = sorted(col_lines, key=lambda it: (it["bbox"][1], it["bbox"][0]))
     regions: list[dict[str, Any]] = []
 
     if granularity == "line":
-        for item in all_lines:
+        for item in ordered:
             txt = item["text"]
             rect = normalize_rect(item["bbox"], w, h)
             words = (
@@ -266,7 +507,7 @@ def group_lines_to_regions(
         buf_rects = []
         buf_words = []
 
-    for item in all_lines:
+    for item in ordered:
         txt = item["text"]
         bbox = item["bbox"]
         size = item["size"]
@@ -276,7 +517,16 @@ def group_lines_to_regions(
             v_gap = bbox[1] - prev_bbox[3]
             size_jump = prev_size is not None and abs(size - prev_size) / max(prev_size, 1.0) > 0.22
             new_bullet = bool(re.match(r"^(?:[-•·*]\s+|\d{1,2}[\.\)]\s+)", txt))
-            if v_gap > line_h * 1.4 or v_gap < -line_h * 0.6 or size_jump or new_bullet or buf_text.endswith(":"):
+            # 水平防错合并保护：两行在水平方向完全无重叠时绝不合并
+            no_h_overlap = bbox[0] > prev_bbox[2] or bbox[2] < prev_bbox[0]
+            if (
+                v_gap > line_h * 1.4
+                or v_gap < -line_h * 0.5
+                or size_jump
+                or new_bullet
+                or no_h_overlap
+                or buf_text.endswith(":")
+            ):
                 flush_buf()
 
         segments = split_line_into_sentences(txt, bbox)
@@ -300,6 +550,24 @@ def group_lines_to_regions(
     return regions
 
 
+def group_lines_to_regions(
+    all_lines: list[dict[str, Any]],
+    page_words: list[dict[str, Any]] | None,
+    w: float,
+    h: float,
+    granularity: str,
+    default_lang: str,
+) -> list[dict[str, Any]]:
+    if not all_lines:
+        return []
+    merged_lines = merge_same_line_fragments(all_lines, w)
+    column_groups = split_into_column_groups(merged_lines, w)
+    regions: list[dict[str, Any]] = []
+    for col in column_groups:
+        regions.extend(group_column_lines_to_regions(col, page_words, w, h, granularity, default_lang))
+    return regions
+
+
 def extract_native_page_regions(
     page: fitz.Page,
     granularity: str,
@@ -309,7 +577,6 @@ def extract_native_page_regions(
     h = float(page.rect.height)
     raw = page.get_text("dict")
 
-    # 提取原生词级坐标（100% 精确，支持英文逐词点读与高亮）
     raw_words = page.get_text("words")
     page_words: list[dict[str, Any]] = []
     for rw in raw_words:
@@ -373,9 +640,8 @@ class OCREngine:
             except ImportError:
                 pass
         raise RuntimeError(
-            "未安装 OCR 引擎。推荐安装轻量版 RapidOCR（内置 PaddleOCR PP-OCRv4 模型）：\n"
-            "  uv run --with rapidocr-onnxruntime scripts/build_click_read.py ...\n"
-            "  或 pip install rapidocr-onnxruntime"
+            "未安装 OCR 引擎。推荐附加 rapidocr-onnxruntime（内置 PaddleOCR PP-OCRv4）：\n"
+            "  uv run --with rapidocr-onnxruntime scripts/build_click_read.py ..."
         )
 
     def recognize_lines(self, img_bytes: bytes, img_w: int, img_h: int) -> list[dict[str, Any]]:
@@ -415,7 +681,6 @@ class OCREngine:
                     lines.append({"text": txt, "bbox": bbox, "size": max(8.0, bbox[3] - bbox[1])})
         elif self._mode == "paddleocr":
             import tempfile
-            # 使用 TemporaryDirectory 避免 Windows 上 NamedTemporaryFile 句柄占用导致无法读取
             with tempfile.TemporaryDirectory() as td:
                 tmp_png = Path(td) / "page.png"
                 tmp_png.write_bytes(img_bytes)
@@ -471,12 +736,7 @@ def load_external_regions(json_path: Path, page_sizes: dict[int, tuple[float, fl
                 y0, y1 = y0 / ph, y1 / ph
             norm_rects.append([round(max(0.0, min(1.0, x0)), 4), round(max(0.0, min(1.0, y0)), 4), round(max(0.0, min(1.0, x1)), 4), round(max(0.0, min(1.0, y1)), 4)])
 
-        raw_words = item.get("words")
-        if raw_words:
-            words = raw_words
-        else:
-            words = estimate_word_boxes_in_rect(text, norm_rects[0])
-
+        words = item.get("words") or estimate_word_boxes_in_rect(text, norm_rects[0])
         by_page.setdefault(pno, []).append(
             {
                 "text": text,
@@ -493,12 +753,9 @@ def apply_translations_and_glossary(
     flat_regions: list[dict[str, Any]],
     trans_path: Path,
 ) -> dict[str, dict[str, str]]:
-    """加载可选的 translations.json，注入整句翻译与词级中文释义词典。"""
     payload = json.loads(trans_path.read_text(encoding="utf-8"))
     glossary: dict[str, dict[str, str]] = {}
-
     if isinstance(payload, dict):
-        # 词典: { "glossary": { "morning": { "phonetic": "...", "meaning": "早晨" } } }
         raw_gloss = payload.get("glossary", {})
         if isinstance(raw_gloss, dict):
             for k, v in raw_gloss.items():
@@ -510,8 +767,6 @@ def apply_translations_and_glossary(
                         "meaning": str(v.get("meaning", "")).strip(),
                         "phonetic": str(v.get("phonetic", "")).strip(),
                     }
-
-        # 句译: 支持按 id（"r1"）或按原文精确匹配（"sentences"）
         by_id = payload.get("by_id", {})
         by_text = payload.get("sentences", {})
         for reg in flat_regions:
@@ -519,12 +774,10 @@ def apply_translations_and_glossary(
                 reg["translation"] = str(by_id[reg["id"]]).strip()
             elif reg["text"] in by_text:
                 reg["translation"] = str(by_text[reg["text"]]).strip()
-
     return glossary
 
 
 def attach_word_timings(region: dict[str, Any], boundaries: list[dict[str, Any]]) -> None:
-    """将 edge-tts WordBoundary 毫秒级时间轴精准对齐到 region['words']。"""
     words = region.get("words") or []
     if not words or not boundaries:
         return
@@ -532,7 +785,6 @@ def attach_word_timings(region: dict[str, Any], boundaries: list[dict[str, Any]]
     for w in words:
         target = w.get("clean") or w["text"].lower()
         found = None
-        # 在当前位置附近小窗口内模糊匹配
         for j in range(b_idx, min(len(boundaries), b_idx + 4)):
             b_clean = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", boundaries[j]["text"].lower())
             if b_clean and (b_clean == target or target.startswith(b_clean) or b_clean.startswith(target)):
@@ -549,16 +801,16 @@ async def synthesize_edge_tts_with_timings(
     voice_override: str | None,
     zh_voice: str,
     bilingual: bool,
-) -> tuple[list[tuple[bytes, list[dict[str, Any]]]], list[bytes | None]]:
+) -> tuple[list[tuple[bytes | None, list[dict[str, Any]]]], list[bytes | None]]:
     try:
         import edge_tts  # type: ignore
     except ImportError:
-        print("错误：使用 --tts edge 需要 edge-tts（uv run --with edge-tts ... 或 pip install edge-tts）", file=sys.stderr)
+        print("错误：未检测到 edge-tts，请运行 uv run 或 pip install edge-tts。", file=sys.stderr)
         sys.exit(1)
 
-    sem = asyncio.Semaphore(5)
+    sem = asyncio.Semaphore(4)
 
-    async def synth_text(text: str, lang: str, forced_voice: str | None) -> tuple[bytes, list[dict[str, Any]]]:
+    async def synth_text(text: str, lang: str, forced_voice: str | None) -> tuple[bytes | None, list[dict[str, Any]]]:
         voice = forced_voice
         if not voice:
             l = lang.lower()
@@ -571,27 +823,40 @@ async def synthesize_edge_tts_with_timings(
             else:
                 voice = "en-US-AriaNeural"
         async with sem:
-            comm = edge_tts.Communicate(text, voice=voice)
-            chunks: list[bytes] = []
-            boundaries: list[dict[str, Any]] = []
-            async for chunk in comm.stream():
-                ctype = chunk.get("type")
-                if ctype == "audio":
-                    chunks.append(chunk["data"])
-                elif ctype == "WordBoundary":
-                    start_ms = int(chunk.get("offset", 0) / 10000)
-                    dur_ms = int(chunk.get("duration", 0) / 10000)
-                    boundaries.append(
-                        {
-                            "text": str(chunk.get("text", "")),
-                            "startMs": start_ms,
-                            "endMs": start_ms + max(60, dur_ms),
-                        }
-                    )
-            return b"".join(chunks), boundaries
+            last_err: Exception | None = None
+            for attempt in range(3):
+                try:
+                    try:
+                        comm = edge_tts.Communicate(text, voice=voice, boundary="WordBoundary")
+                    except TypeError:
+                        comm = edge_tts.Communicate(text, voice=voice)
+                    chunks: list[bytes] = []
+                    boundaries: list[dict[str, Any]] = []
+                    async for chunk in comm.stream():
+                        ctype = chunk.get("type")
+                        if ctype == "audio":
+                            chunks.append(chunk["data"])
+                        elif ctype == "WordBoundary":
+                            start_ms = int(chunk.get("offset", 0) / 10000)
+                            dur_ms = int(chunk.get("duration", 0) / 10000)
+                            boundaries.append(
+                                {
+                                    "text": str(chunk.get("text", "")),
+                                    "startMs": start_ms,
+                                    "endMs": start_ms + max(60, dur_ms),
+                                }
+                            )
+                    if chunks:
+                        return b"".join(chunks), boundaries
+                except Exception as exc:
+                    last_err = exc
+                    await asyncio.sleep(0.6 * (attempt + 1))
+            print(f"  [警告] edge-tts 合成失败，该句将自动回退浏览器发音: {text[:32]}... ({last_err})")
+            return None, []
 
-    primary_tasks = [synth_text(it["text"], it.get("lang", "en-US"), voice_override) for it in items]
-    primary_results = await asyncio.gather(*primary_tasks)
+    primary_results = await asyncio.gather(
+        *(synth_text(it["text"], it.get("lang", "en-US"), voice_override) for it in items)
+    )
 
     trans_results: list[bytes | None] = [None] * len(items)
     if bilingual:
@@ -650,7 +915,7 @@ def save_audio_asset(audio_bytes: bytes, file_name: str, assets_dir: Path | None
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="pdf-to-click-read v2.0：PDF 转词/句双层原版热区点读网页")
+    parser = argparse.ArgumentParser(description="pdf-to-click-read v2.2：跨平台专业点读网页生成器")
     parser.add_argument("pdf", type=Path, help="输入 PDF 文件路径")
     parser.add_argument("-o", "--output", type=Path, default=None, help="输出 HTML 文件路径")
     parser.add_argument("--title", type=str, default=None, help="网页显示书名")
@@ -659,19 +924,14 @@ def main() -> None:
     parser.add_argument("--image-format", choices=["webp", "jpeg", "png"], default="webp", help="底图格式")
     parser.add_argument("--pages", type=str, default=None, help="页码范围，如 1-5,8")
     parser.add_argument("--lang", type=str, default="auto", help="默认朗读语言（auto / en-US / zh-CN 等）")
+    parser.add_argument("--ocr", choices=["auto", "always", "off"], default="auto", help="扫描件自动 OCR 策略")
+    parser.add_argument("--ocr-engine", choices=["auto", "rapidocr", "paddle"], default="auto", help="OCR 后端引擎")
     parser.add_argument(
-        "--ocr",
-        choices=["auto", "always", "off"],
-        default="auto",
-        help="OCR 策略：auto（无文本层自动回退 RapidOCR/PaddleOCR）、always（强制 OCR）、off（禁用）",
+        "--tts",
+        choices=["edge", "web", "kokoro"],
+        default="edge",
+        help="TTS 发声引擎（默认 edge 微软神经语音，可选 web 或 kokoro）",
     )
-    parser.add_argument(
-        "--ocr-engine",
-        choices=["auto", "rapidocr", "paddle"],
-        default="auto",
-        help="OCR 后端引擎（默认 auto：优先轻量 RapidOCR PP-OCRv4，其次完整 PaddleOCR）",
-    )
-    parser.add_argument("--tts", choices=["web", "edge", "kokoro"], default="web", help="TTS 朗读引擎")
     parser.add_argument("--voice", type=str, default=None, help="主朗读音色")
     parser.add_argument("--zh-voice", type=str, default="zh-CN-XiaoxiaoNeural", help="中文/译文朗读音色")
     parser.add_argument("--bilingual", action="store_true", help="启用双语音频合成（搭配 translations-json）")
@@ -679,10 +939,10 @@ def main() -> None:
     parser.add_argument("--kokoro-api-key", type=str, default=None, help="Kokoro API Key（可选）")
     parser.add_argument("--regions-json", type=Path, default=None, help="外部 OCR/视觉模型热区 JSON")
     parser.add_argument("--translations-json", type=Path, default=None, help="整句翻译与词典释义 JSON")
-    parser.add_argument("--spread", action="store_true", help="桌面/横屏默认开启双页跨页翻书视图")
+    parser.add_argument("--spread", action="store_true", help="宽屏默认双页跨页翻书")
     parser.add_argument("--external-assets", action="store_true", help="将图片与音频输出到同级 *_assets 目录")
-    parser.add_argument("--export-pages-only", type=Path, default=None, help="仅导出各页 PNG 到指定目录")
-    parser.add_argument("--extract-text-only", type=Path, default=None, help="仅提取句子与去重英文词清单到 JSON（供 AI 自动翻译生成 translations.json）")
+    parser.add_argument("--export-pages-only", type=Path, default=None, help="仅导出各页 PNG")
+    parser.add_argument("--extract-text-only", type=Path, default=None, help="仅提取句子与英文词清单到 JSON")
     args = parser.parse_args()
 
     if not args.pdf.exists():
@@ -736,7 +996,7 @@ def main() -> None:
         print(f"已提取 {len(sentences_out)} 个句子与 {len(unique_words)} 个不重复英文词 -> {args.extract_text_only}")
         return
 
-    output_html = args.output or args.pdf.with_name(f"{args.pdf.stem}-reader.html")
+    output_html = args.output or args.pdf.with_name(f"{args.pdf.stem}-点读版.html")
     output_html.parent.mkdir(parents=True, exist_ok=True)
     title = args.title or args.pdf.stem
 
@@ -776,7 +1036,6 @@ def main() -> None:
         else:
             regions = [] if args.ocr == "always" else extract_native_page_regions(page, args.granularity, args.lang)
             if not regions and args.ocr in ("auto", "always"):
-                # 使用高分辨率 PNG 供 RapidOCR / PaddleOCR 识别
                 ocr_png, _, _, ocr_w, ocr_h = render_page_image(page, max(args.dpi, 200), "png")
                 try:
                     ocr_lines = ocr_engine.recognize_lines(ocr_png, ocr_w, ocr_h)
@@ -816,7 +1075,8 @@ def main() -> None:
     if args.translations_json:
         glossary = apply_translations_and_glossary(flat_regions, args.translations_json)
 
-    # TTS 离线音频合成
+    # TTS 音频合成（默认 edge-tts，带逐词毫秒级时间轴）
+    synthesized_count = 0
     if args.tts != "web" and flat_regions:
         print(f"正在通过 {args.tts} 合成 {len(flat_regions)} 条热区音频...")
         if args.tts == "edge":
@@ -824,8 +1084,10 @@ def main() -> None:
                 synthesize_edge_tts_with_timings(flat_regions, args.voice, args.zh_voice, args.bilingual)
             )
             for reg, (audio_bytes, boundaries), zh_bytes in zip(flat_regions, primary_res, trans_res):
-                reg["audio"] = save_audio_asset(audio_bytes, f"{reg['id']}.mp3", assets_dir, assets_rel_prefix)
-                attach_word_timings(reg, boundaries)
+                if audio_bytes:
+                    reg["audio"] = save_audio_asset(audio_bytes, f"{reg['id']}.mp3", assets_dir, assets_rel_prefix)
+                    attach_word_timings(reg, boundaries)
+                    synthesized_count += 1
                 if zh_bytes:
                     reg["audioZh"] = save_audio_asset(zh_bytes, f"{reg['id']}-zh.mp3", assets_dir, assets_rel_prefix)
         else:
@@ -838,6 +1100,7 @@ def main() -> None:
             )
             for reg, audio_bytes, zh_bytes in zip(flat_regions, primary_bytes, trans_bytes):
                 reg["audio"] = save_audio_asset(audio_bytes, f"{reg['id']}.mp3", assets_dir, assets_rel_prefix)
+                synthesized_count += 1
                 if zh_bytes:
                     reg["audioZh"] = save_audio_asset(zh_bytes, f"{reg['id']}-zh.mp3", assets_dir, assets_rel_prefix)
 
@@ -848,7 +1111,7 @@ def main() -> None:
     template_html = template_path.read_text(encoding="utf-8")
 
     book_data = {
-        "schemaVersion": "2.0",
+        "schemaVersion": "2.2",
         "title": title,
         "ttsMode": args.tts,
         "granularity": args.granularity,
@@ -872,12 +1135,13 @@ def main() -> None:
     size_kb = output_html.stat().st_size / 1024.0
     print(f"生成完成: {output_html} ({size_kb:.1f} KB)")
     print(
-        f"  页数: {len(pages_payload)} | 句/块热区: {len(flat_regions)} | 词级热区: {total_words} | TTS: {args.tts}"
+        f"  页数: {len(pages_payload)} | 句热区: {len(flat_regions)} | 词热区: {total_words} | "
+        f"TTS: {args.tts} (已合成 {synthesized_count}/{len(flat_regions)})"
     )
     if ocr_pages:
         print(f"  OCR 自动识别页: {ocr_pages} (引擎: {ocr_engine._mode})")
     if empty_pages:
-        print(f"  未检测到文字页: {empty_pages}（可能为纯插图/空白页）")
+        print(f"  未检测到文字页: {empty_pages}")
 
 
 if __name__ == "__main__":
