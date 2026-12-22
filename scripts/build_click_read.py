@@ -134,9 +134,18 @@ def join_fragments(prev: str, nxt: str) -> str:
         return nxt
     if prev.endswith("-") and nxt and nxt[0].islower():
         return prev[:-1] + nxt
+    if re.match(r"^[.,;:?!，。；：？！\)\]]", nxt):
+        return prev + nxt
     if CJK_RE.search(prev[-1]) or CJK_RE.search(nxt[0]):
         return prev + nxt
     return prev + " " + nxt
+
+
+def prepare_tts_text(text: str) -> str:
+    """将填空下划线转为自然停顿，避免 TTS 朗读出 underscore 等符号。"""
+    cleaned = re.sub(r"_{2,}", ", ", text)
+    cleaned = re.sub(r"\s+([.,;:?!])", r"\1", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip() or text
 
 
 def estimate_word_boxes_in_rect(text: str, rect: list[float]) -> list[dict[str, Any]]:
@@ -208,38 +217,180 @@ def match_native_words(
 # 左右双栏 / 多栏版面识别与阅读顺序引擎（递归 XY-Cut + 通栏剥离）
 # =====================================================================
 
-def merge_same_line_fragments(lines: list[dict[str, Any]], page_w: float) -> list[dict[str, Any]]:
+def extract_blank_rules(page: fitz.Page, page_w: float) -> list[tuple[float, float, float]]:
     """
-    合并同一栏内同一水平线上的紧邻碎片（OCR 或 PDF 局部 span 切碎），
-    但绝不跨越分栏空白沟槽合并（水平间距阈值严格限制在 1.6 倍字高以内且不超过页宽 4%）。
+    从 PDF 矢量绘图中提取水平填空下划线 (x0, x1, y)，用于将横线左右同行文字准确桥接为同一句，
+    避免两行对齐的填空横线被误判为左右双栏沟槽。
+    """
+    rules: list[tuple[float, float, float]] = []
+    max_rule_w = page_w * 0.42
+    try:
+        drawings = page.get_drawings() or []
+    except Exception:
+        return rules
+
+    for d in drawings:
+        for item in d.get("items") or []:
+            op = item[0]
+            if op == "l" and len(item) >= 3:
+                p1, p2 = item[1], item[2]
+                dx = abs(float(p2.x) - float(p1.x))
+                dy = abs(float(p2.y) - float(p1.y))
+                if dy <= 2.2 and 14.0 <= dx <= max_rule_w:
+                    rules.append((min(float(p1.x), float(p2.x)), max(float(p1.x), float(p2.x)), (float(p1.y) + float(p2.y)) / 2.0))
+            elif op == "re" and len(item) >= 2:
+                r = item[1]
+                rw = float(r.x1) - float(r.x0)
+                rh = float(r.y1) - float(r.y0)
+                if rh <= 3.0 and 14.0 <= rw <= max_rule_w:
+                    rules.append((float(r.x0), float(r.x1), (float(r.y0) + float(r.y1)) / 2.0))
+    return rules
+
+
+def extract_blank_rules_from_image(img_bytes: bytes, img_w: int, img_h: int) -> list[tuple[float, float, float]]:
+    """
+    从扫描件图片像素中轻量检测水平填空下划线 (x0, x1, y)：
+    寻找横向连续深色细线（宽 24px..42%页宽，且上方 4..9px 处较空、不像文字笔画），
+    使扫描件中的填空题也能像电子 PDF 一样精准桥接，不被误判为左右双栏。
+    """
+    try:
+        from PIL import Image  # type: ignore
+
+        im = Image.open(io.BytesIO(img_bytes)).convert("L")
+        # 适度降采样到宽度 ~800px 加速扫描（仅需几毫秒）
+        scale = min(1.0, 800.0 / max(1, im.width))
+        sw = max(1, int(round(im.width * scale)))
+        sh = max(1, int(round(im.height * scale)))
+        small = im.resize((sw, sh)) if scale < 1.0 else im
+        px = small.load()
+        min_run = max(18, int(sw * 0.045))
+        max_run = int(sw * 0.42)
+        dark_th = 165
+        rules: list[tuple[float, float, float]] = []
+
+        for y in range(4, sh - 3):
+            x = 0
+            while x < sw:
+                if px[x, y] >= dark_th:
+                    x += 1
+                    continue
+                x0 = x
+                while x < sw and px[x, y] < dark_th:
+                    x += 1
+                run = x - x0
+                if min_run <= run <= max_run:
+                    # 校验上下方不是实心色块或文字主体（填空横线上下紧邻通常是白底）
+                    sample_xs = [x0 + run // 4, x0 + run // 2, x0 + (run * 3) // 4]
+                    above_white = sum(1 for sx in sample_xs if px[sx, y - 3] > 210)
+                    below_white = sum(1 for sx in sample_xs if px[sx, y + 3] > 210)
+                    if above_white >= 2 and below_white >= 2:
+                        rules.append((x0 / scale, x / scale, y / scale))
+        return rules
+    except Exception:
+        return []
+
+
+def has_blank_rule_between(
+    left_bbox: tuple[float, float, float, float],
+    right_bbox: tuple[float, float, float, float],
+    blank_rules: list[tuple[float, float, float]] | None,
+) -> bool:
+    if not blank_rules:
+        return False
+    gap_l = left_bbox[2]
+    gap_r = right_bbox[0]
+    if gap_r - gap_l < 10.0:
+        return False
+    y0 = min(left_bbox[1], right_bbox[1])
+    y1 = max(left_bbox[3], right_bbox[3])
+    h = max(8.0, y1 - y0)
+    for rx0, rx1, ry in blank_rules:
+        # 横线需位于同行文字基线附近，且显著覆盖左右文本之间的空白区
+        if not (y0 + h * 0.25 <= ry <= y1 + h * 0.5):
+            continue
+        ov = min(gap_r + 6.0, rx1) - max(gap_l - 6.0, rx0)
+        if ov >= min(14.0, (gap_r - gap_l) * 0.45):
+            return True
+    return False
+
+
+def merge_same_line_fragments(
+    lines: list[dict[str, Any]],
+    page_w: float,
+    blank_rules: list[tuple[float, float, float]] | None = None,
+    allow_semantic_lower: bool = False,
+) -> list[dict[str, Any]]:
+    """
+    合并同一栏内同一水平线上的碎片（PDF 局部 span、OCR 碎片以及被填空下划线打断的同行句子），
+    但绝不跨越真正的左右双栏空白沟槽合并。
+    - 分栏前（allow_semantic_lower=False）：仅合并紧邻碎片、PDF 矢量填空线桥接与标点开头续接；
+    - 确认非双栏后（allow_semantic_lower=True）：在单个逻辑栏内额外合并扫描件填空的小写续接。
     """
     if len(lines) <= 1:
         return lines
-    ordered = sorted(lines, key=lambda it: (it["bbox"][1], it["bbox"][0]))
+
+    # 先按 Y 轴聚类成水平行带，带内按 X 从左到右严格排序（避免右侧略高 1pt 排到左侧前面）
+    avg_h = sum(max(8.0, it["bbox"][3] - it["bbox"][1]) for it in lines) / len(lines)
+    y_band = max(6.0, avg_h * 0.55)
+    ordered = sorted(lines, key=lambda it: (round(((it["bbox"][1] + it["bbox"][3]) / 2.0) / y_band), it["bbox"][0]))
     merged: list[dict[str, Any]] = []
 
     for item in ordered:
         b = item["bbox"]
         h = max(6.0, b[3] - b[1])
         placed = False
-        # 仅尝试与垂直高度高度重合且紧邻在左侧的条目合并
         best_idx = -1
         best_gap = 1e9
-        for idx in range(len(merged) - 1, max(-1, len(merged) - 12), -1):
-            mb = merged[idx]["bbox"]
+        best_is_blank = False
+
+        for idx in range(len(merged) - 1, max(-1, len(merged) - 16), -1):
+            prev = merged[idx]
+            mb = prev["bbox"]
             mh = max(6.0, mb[3] - mb[1])
             v_overlap = min(b[3], mb[3]) - max(b[1], mb[1])
-            if v_overlap < min(h, mh) * 0.55:
+            if v_overlap < min(h, mh) * 0.5:
                 continue
             h_gap = b[0] - mb[2]
+            if h_gap < -min(h, mh) * 0.35:
+                continue
+
             max_join_gap = min(max(h, mh) * 1.65, page_w * 0.04)
-            if -min(h, mh) * 0.3 <= h_gap <= max_join_gap and h_gap < best_gap:
+            is_close = h_gap <= max_join_gap
+            is_blank_bridged = False
+
+            if not is_close and h_gap <= page_w * 0.42:
+                # 判定 1：PDF 矢量填空横线桥接（电子 PDF 最精准，绝不会误跨双栏）
+                if has_blank_rule_between(mb, b, blank_rules):
+                    is_blank_bridged = True
+                # 判定 2：标点开头续接（如 ". Dad and Mum want"，真正双栏右栏绝不以句号/逗号开头）
+                elif h_gap <= page_w * 0.28:
+                    nxt_txt = item["text"]
+                    prv_txt = prev["text"]
+                    starts_punct = bool(re.match(r"^[.,;:?!，。；：？！]", nxt_txt))
+                    same_size = abs(prev["size"] - item["size"]) / max(prev["size"], item["size"], 1.0) <= 0.22
+                    continues_lower = (
+                        allow_semantic_lower
+                        and same_size
+                        and bool(re.match(r"^[a-z]", nxt_txt))
+                        and not SENTENCE_END_RE.search(prv_txt)
+                        and not prv_txt.endswith(":")
+                    )
+                    if starts_punct or continues_lower:
+                        is_blank_bridged = True
+
+            if (is_close or is_blank_bridged) and h_gap < best_gap:
                 best_gap = h_gap
                 best_idx = idx
+                best_is_blank = is_blank_bridged
+
         if best_idx >= 0:
             prev = merged[best_idx]
             pb = prev["bbox"]
-            prev["text"] = join_fragments(prev["text"], item["text"])
+            if best_is_blank and best_gap >= max(h * 1.4, 14.0):
+                bridged = join_fragments(prev["text"], "____")
+                prev["text"] = join_fragments(bridged, item["text"])
+            else:
+                prev["text"] = join_fragments(prev["text"], item["text"])
             prev["bbox"] = (min(pb[0], b[0]), min(pb[1], b[1]), max(pb[2], b[2]), max(pb[3], b[3]))
             prev["size"] = (prev["size"] + item["size"]) / 2.0
             placed = True
@@ -293,10 +444,43 @@ def find_vertical_gutter(
         cut_x = (g_left + g_right) / 2.0
         if not (search_left <= cut_x <= search_right):
             continue
-        left_count = sum(1 for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 < cut_x)
-        right_count = len(lines) - left_count
-        if left_count == 0 or right_count == 0:
+        left_lines = [it for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 < cut_x]
+        right_lines = [it for it in lines if (it["bbox"][0] + it["bbox"][2]) / 2.0 >= cut_x]
+        if not left_lines or not right_lines:
             continue
+        # 防误判保护：如果“右栏”出现以句号/逗号等标点开头的片段，或右栏首行以小写英文单词续接左栏未完句，
+        # 说明该空白带实际是填空横线/插图间隔而非真正左右双栏
+        if any(re.match(r"^[.,;:?!，。；：？！]", it["text"]) for it in right_lines):
+            continue
+        right_top = min(right_lines, key=lambda it: it["bbox"][1])
+        left_top = min(left_lines, key=lambda it: it["bbox"][1])
+        top_v_ov = min(right_top["bbox"][3], left_top["bbox"][3]) - max(right_top["bbox"][1], left_top["bbox"][1])
+        top_h = max(8.0, min(right_top["bbox"][3] - right_top["bbox"][1], left_top["bbox"][3] - left_top["bbox"][1]))
+        if (
+            top_v_ov >= top_h * 0.45
+            and re.match(r"^[a-z]", right_top["text"])
+            and not SENTENCE_END_RE.search(left_top["text"])
+        ):
+            continue
+        # 若左右各自只有 1-2 行极短片段，且存在任意一对水平同行呈「左未结束 + 右小写续接」，
+        # 亦判定为填空/插图打断的同一段落而非真正双栏
+        if len(left_lines) <= 2 and len(right_lines) <= 2:
+            has_inline_cont = False
+            for rl in right_lines:
+                if not re.match(r"^[a-z]", rl["text"]):
+                    continue
+                rb = rl["bbox"]
+                rh = max(8.0, rb[3] - rb[1])
+                for ll in left_lines:
+                    lb = ll["bbox"]
+                    lh = max(8.0, lb[3] - lb[1])
+                    if min(rb[3], lb[3]) - max(rb[1], lb[1]) >= min(rh, lh) * 0.45 and not SENTENCE_END_RE.search(ll["text"]):
+                        has_inline_cont = True
+                        break
+                if has_inline_cont:
+                    break
+            if has_inline_cont:
+                continue
         # 优先宽沟槽且靠近中轴（对标准双栏和跨页扫描页极其精准）
         center_bonus = 1.0 - abs(cut_x - mid) / (span_w * 0.6)
         score = g_width * (0.65 + 0.35 * max(0.0, center_bonus))
@@ -560,15 +744,44 @@ def group_lines_to_regions(
     h: float,
     granularity: str,
     default_lang: str,
+    blank_rules: list[tuple[float, float, float]] | None = None,
 ) -> list[dict[str, Any]]:
     if not all_lines:
         return []
-    merged_lines = merge_same_line_fragments(all_lines, w)
+    merged_lines = merge_same_line_fragments(all_lines, w, blank_rules=blank_rules, allow_semantic_lower=False)
     column_groups = split_into_column_groups(merged_lines, w)
     regions: list[dict[str, Any]] = []
     for col in column_groups:
-        regions.extend(group_column_lines_to_regions(col, page_words, w, h, granularity, default_lang))
+        col_merged = merge_same_line_fragments(col, w, blank_rules=blank_rules, allow_semantic_lower=True)
+        regions.extend(group_column_lines_to_regions(col_merged, page_words, w, h, granularity, default_lang))
     return regions
+
+
+def filter_inline_superscripts(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """过滤教材填空题紧贴词尾的孤立上标序号（如 Mia is now in ¹____ 中的 ¹），避免误框与误读。"""
+    if len(lines) <= 1:
+        return lines
+    sizes = sorted(it["size"] for it in lines)
+    median_size = sizes[len(sizes) // 2]
+    kept: list[dict[str, Any]] = []
+    for i, it in enumerate(lines):
+        txt = it["text"].strip()
+        if re.match(r"^\d{1,2}$", txt) and it["size"] < median_size * 0.82:
+            b = it["bbox"]
+            is_sup_near_text = False
+            for j, other in enumerate(lines):
+                if i == j or re.match(r"^\d{1,2}$", other["text"].strip()):
+                    continue
+                ob = other["bbox"]
+                oh = max(8.0, ob[3] - ob[1])
+                v_ov = min(b[3], ob[3]) - max(b[1], ob[1])
+                if v_ov >= 0 and b[1] <= ob[1] + oh * 0.45 and ob[2] - 4.0 <= b[0] <= ob[2] + oh * 2.5:
+                    is_sup_near_text = True
+                    break
+            if is_sup_near_text:
+                continue
+        kept.append(it)
+    return kept
 
 
 def extract_native_page_regions(
@@ -579,6 +792,7 @@ def extract_native_page_regions(
     w = float(page.rect.width)
     h = float(page.rect.height)
     raw = page.get_text("dict")
+    blank_rules = extract_blank_rules(page, w)
 
     raw_words = page.get_text("words")
     page_words: list[dict[str, Any]] = []
@@ -596,16 +810,46 @@ def extract_native_page_regions(
             continue
         for line in block.get("lines", []):
             spans = line.get("spans", [])
-            txt = clean_text("".join(s.get("text", "") for s in spans))
-            bbox = tuple(line["bbox"])
+            if not spans:
+                continue
+            max_span_size = max(float(s.get("size", 12)) for s in spans)
+            line_y0 = float(line["bbox"][1])
+            line_h = max(8.0, float(line["bbox"][3]) - line_y0)
+            kept_spans = []
+            for s in spans:
+                stxt = str(s.get("text", "")).strip()
+                ssize = float(s.get("size", 12))
+                sb = s.get("bbox", line["bbox"])
+                # 剔除同行内的上标填空题号 span（纯 1-2 位数字且字号明显偏小且偏上）
+                if (
+                    len(spans) > 1
+                    and re.match(r"^\d{1,2}$", stxt)
+                    and ssize < max_span_size * 0.76
+                    and float(sb[3]) < line_y0 + line_h * 0.78
+                ):
+                    continue
+                kept_spans.append(s)
+            if not kept_spans:
+                continue
+            txt = clean_text("".join(s.get("text", "") for s in kept_spans))
+            if len(kept_spans) == len(spans):
+                bbox = tuple(line["bbox"])
+            else:
+                bbox = (
+                    min(float(s["bbox"][0]) for s in kept_spans),
+                    min(float(s["bbox"][1]) for s in kept_spans),
+                    max(float(s["bbox"][2]) for s in kept_spans),
+                    max(float(s["bbox"][3]) for s in kept_spans),
+                )
             if is_noise_line(txt, bbox, h):
                 continue
-            avg_size = sum(float(s.get("size", 12)) for s in spans) / max(1, len(spans))
+            avg_size = sum(float(s.get("size", 12)) for s in kept_spans) / max(1, len(kept_spans))
             all_lines.append({"text": txt, "bbox": bbox, "size": avg_size})
 
+    all_lines = filter_inline_superscripts(all_lines)
     if not all_lines:
         return []
-    return group_lines_to_regions(all_lines, page_words, w, h, granularity, default_lang)
+    return group_lines_to_regions(all_lines, page_words, w, h, granularity, default_lang, blank_rules=blank_rules)
 
 
 class OCREngine:
@@ -850,10 +1094,11 @@ async def synthesize_edge_tts_with_timings(
             last_err: Exception | None = None
             for attempt in range(3):
                 try:
+                    tts_input = prepare_tts_text(text)
                     try:
-                        comm = edge_tts.Communicate(text, voice=voice, boundary="WordBoundary")
+                        comm = edge_tts.Communicate(tts_input, voice=voice, boundary="WordBoundary")
                     except TypeError:
-                        comm = edge_tts.Communicate(text, voice=voice)
+                        comm = edge_tts.Communicate(tts_input, voice=voice)
                     chunks: list[bytes] = []
                     boundaries: list[dict[str, Any]] = []
                     async for chunk in comm.stream():
@@ -919,7 +1164,7 @@ def synthesize_kokoro_tts(
     trans: list[bytes | None] = []
     for idx, it in enumerate(items, 1):
         voice = voice_override or (zh_voice if it.get("lang", "").lower().startswith("zh") else "af_heart")
-        primary.append(call_one(it["text"], voice))
+        primary.append(call_one(prepare_tts_text(it["text"]), voice))
         if bilingual and it.get("translation", "").strip():
             trans.append(call_one(it["translation"].strip(), zh_voice))
         else:
@@ -1026,7 +1271,16 @@ def main() -> None:
                 ocr_png, _, _, ow, oh = render_page_image(page, max(args.dpi, 200), "png", max_dim=0)
                 try:
                     ocr_lines = ocr_engine_tmp.recognize_lines(ocr_png, ow, oh)
-                    regs = group_lines_to_regions(ocr_lines, None, float(ow), float(oh), args.granularity, args.lang)
+                    ocr_rules = extract_blank_rules_from_image(ocr_png, ow, oh)
+                    regs = group_lines_to_regions(
+                        filter_inline_superscripts(ocr_lines),
+                        None,
+                        float(ow),
+                        float(oh),
+                        args.granularity,
+                        args.lang,
+                        blank_rules=ocr_rules,
+                    )
                 except RuntimeError as e:
                     print(f"  [提示] 第 {pno} 页需要 OCR：{e}")
             for r in regs:
@@ -1100,7 +1354,16 @@ def main() -> None:
                 ocr_png, _, _, ocr_w, ocr_h = render_page_image(page, max(args.dpi, 200), "png", max_dim=0)
                 try:
                     ocr_lines = ocr_engine.recognize_lines(ocr_png, ocr_w, ocr_h)
-                    regions = group_lines_to_regions(ocr_lines, None, float(ocr_w), float(ocr_h), args.granularity, args.lang)
+                    ocr_rules = extract_blank_rules_from_image(ocr_png, ocr_w, ocr_h)
+                    regions = group_lines_to_regions(
+                        filter_inline_superscripts(ocr_lines),
+                        None,
+                        float(ocr_w),
+                        float(ocr_h),
+                        args.granularity,
+                        args.lang,
+                        blank_rules=ocr_rules,
+                    )
                     if regions:
                         ocr_pages.append(pno)
                         source_mode = f"ocr:{ocr_engine._mode}"

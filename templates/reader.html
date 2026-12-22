@@ -1011,7 +1011,8 @@
 
       function speakFallback(text, lang, rate, onEnd, myToken, onCharIdx) {
         if (!('speechSynthesis' in window)) { if (onEnd) onEnd(); return; }
-        const utter = new SpeechSynthesisUtterance(text);
+        const spoken = String(text || '').replace(/_{2,}/g, ', ');
+        const utter = new SpeechSynthesisUtterance(spoken);
         utter.lang = lang || 'en-US';
         utter.rate = rate;
         const chosenName = voiceSelect.value;
