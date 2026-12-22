@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 for _stream in (sys.stdout, sys.stderr):
@@ -48,7 +49,8 @@ def validate_html(html_path: Path) -> int:
         if not img:
             errors.append(f"第 {pno} 页缺少底图 image")
         elif not img.startswith("data:image/"):
-            if not (base_dir / img).exists():
+            rel_img = urllib.parse.unquote(img)
+            if not (base_dir / rel_img).exists():
                 errors.append(f"第 {pno} 页外置图片不存在: {img}")
 
         regions = p.get("regions", [])
@@ -82,7 +84,8 @@ def validate_html(html_path: Path) -> int:
             for audio_key in ("audio", "audioZh"):
                 aud = r.get(audio_key)
                 if aud and not str(aud).startswith("data:audio/"):
-                    if not (base_dir / str(aud)).exists():
+                    rel_aud = urllib.parse.unquote(str(aud))
+                    if not (base_dir / rel_aud).exists():
                         errors.append(f"{rid} 外置音频不存在: {aud}")
 
     print(

@@ -8,7 +8,7 @@ description: Turn any digital or scanned PDF (picture books, two-column textbook
 ## 核心原则（Agent 必须遵守）
 
 - **零门槛托管**：绝不要求用户自己敲命令、装依赖或手写 JSON 配置文件。用户只需提供 PDF（以及自然语言偏好），其余一切由你自动完成。
-- **跨平台自适应**：自动适配当前系统（macOS 或 Windows）。优先使用 `uv run`（自动管理隔离环境与内置 `pymupdf`、`edge-tts`、`pillow`）；若无 `uv`，回退到 `python3`（macOS）或 `py`（Windows）。
+- **跨平台自适应**：自动适配当前系统（macOS 或 Windows）。优先使用 `uv run`（自动管理隔离环境与内置 `pymupdf`、`edge-tts`、`pillow`）；若遇到沙箱或受限目录导致 `uv` 缓存目录创建失败（如 `Permission denied` / `Operation not permitted`），自动将 `UV_CACHE_DIR` 指向可写临时目录（macOS: `/tmp/uv-cache`，Windows: `%TEMP%\uv-cache`）重跑，绝不让目录权限问题中断 `edge` 模式；若无 `uv`，回退到 `python3`（macOS）或 `py`（Windows）。
 - **说人话交付**：回复只给文件路径、网页亮点和极简操作说明（双击即可打开），不要用命令行细节打扰用户。
 
 ## 全自动执行流程

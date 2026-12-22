@@ -28,6 +28,7 @@ import io
 import json
 import re
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -928,12 +929,34 @@ def synthesize_kokoro_tts(
     return primary, trans
 
 
+def sanitize_dir_stem(stem: str) -> str:
+    """清洗跨平台目录名（去除 Windows 非法字符及首尾空格/尾随点号），避免创建目录失败。"""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", stem).strip(" .")
+    return cleaned or "book"
+
+
+def ensure_dir(path: Path) -> Path:
+    """跨平台安全建目录（自动展开 ~、递归创建父目录，并检测同名文件冲突）。"""
+    target = path.expanduser()
+    if target.exists() and not target.is_dir():
+        raise RuntimeError(f"无法创建目录，同名文件已存在: {target}")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(f"创建目录失败 ({target}): {exc}") from exc
+    return target
+
+
+def to_asset_url(*parts: str) -> str:
+    """将相对资产路径片段转为浏览器安全的 POSIX URL（防止空格、#、% 等导致音频/图片 404）。"""
+    return "/".join(urllib.parse.quote(str(p), safe="") for p in parts if p)
+
+
 def save_audio_asset(audio_bytes: bytes, file_name: str, assets_dir: Path | None, rel_prefix: str) -> str:
     if assets_dir is not None:
-        audio_dir = assets_dir / "audio"
-        audio_dir.mkdir(exist_ok=True)
+        audio_dir = ensure_dir(assets_dir / "audio")
         (audio_dir / file_name).write_bytes(audio_bytes)
-        return f"{rel_prefix}/audio/{file_name}"
+        return to_asset_url(rel_prefix, "audio", file_name)
     return "data:audio/mpeg;base64," + base64.b64encode(audio_bytes).decode("ascii")
 
 
@@ -970,22 +993,23 @@ def main() -> None:
     parser.add_argument("--extract-text-only", type=Path, default=None, help="仅提取句子与英文词清单到 JSON")
     args = parser.parse_args()
 
-    if not args.pdf.exists():
-        print(f"错误：找不到输入文件 {args.pdf}", file=sys.stderr)
+    pdf_path = args.pdf.expanduser()
+    if not pdf_path.exists():
+        print(f"错误：找不到输入文件 {pdf_path}", file=sys.stderr)
         sys.exit(1)
 
-    doc = fitz.open(str(args.pdf))
+    doc = fitz.open(str(pdf_path))
     page_indices = parse_page_range(args.pages, len(doc))
     if not page_indices:
         print("错误：未选中任何有效页码", file=sys.stderr)
         sys.exit(1)
 
     if args.export_pages_only:
-        args.export_pages_only.mkdir(parents=True, exist_ok=True)
+        export_dir = ensure_dir(args.export_pages_only.resolve())
         for p_idx in page_indices:
             img_bytes, _, _, _, _ = render_page_image(doc[p_idx], args.dpi, "png", max_dim=0)
-            (args.export_pages_only / f"page-{p_idx + 1:03d}.png").write_bytes(img_bytes)
-        print(f"已导出 {len(page_indices)} 页 PNG 至 {args.export_pages_only}")
+            (export_dir / f"page-{p_idx + 1:03d}.png").write_bytes(img_bytes)
+        print(f"已导出 {len(page_indices)} 页 PNG 至 {export_dir}")
         return
 
     if args.extract_text_only:
@@ -1013,27 +1037,29 @@ def main() -> None:
                     if cw and re.match(r"^[a-z]{2,}$", cw) and cw not in seen_words:
                         seen_words.add(cw)
                         unique_words.append(cw)
-        args.extract_text_only.parent.mkdir(parents=True, exist_ok=True)
-        args.extract_text_only.write_text(
+        extract_path = args.extract_text_only.expanduser().resolve()
+        ensure_dir(extract_path.parent)
+        extract_path.write_text(
             json.dumps({"sentences": sentences_out, "english_words": unique_words}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        print(f"已提取 {len(sentences_out)} 个句子与 {len(unique_words)} 个不重复英文词 -> {args.extract_text_only}")
+        print(f"已提取 {len(sentences_out)} 个句子与 {len(unique_words)} 个不重复英文词 -> {extract_path}")
         return
 
-    output_html = args.output or args.pdf.with_name(f"{args.pdf.stem}-点读版.html")
-    output_html.parent.mkdir(parents=True, exist_ok=True)
-    title = args.title or args.pdf.stem
+    raw_output = args.output.expanduser() if args.output else pdf_path.with_name(f"{pdf_path.stem}-点读版.html")
+    output_html = raw_output.resolve()
+    ensure_dir(output_html.parent)
+    title = args.title or pdf_path.stem
 
     assets_dir: Path | None = None
     assets_rel_prefix = ""
     if args.external_assets:
-        assets_dir = output_html.with_name(f"{output_html.stem}_assets")
-        assets_dir.mkdir(parents=True, exist_ok=True)
-        assets_rel_prefix = assets_dir.name
+        safe_assets_name = f"{sanitize_dir_stem(output_html.stem)}_assets"
+        assets_dir = ensure_dir(output_html.parent / safe_assets_name)
+        assets_rel_prefix = safe_assets_name
 
     page_sizes = {p_idx + 1: (float(doc[p_idx].rect.width), float(doc[p_idx].rect.height)) for p_idx in page_indices}
-    external_regions = load_external_regions(args.regions_json, page_sizes) if args.regions_json else None
+    external_regions = load_external_regions(args.regions_json.expanduser(), page_sizes) if args.regions_json else None
     ocr_engine = OCREngine(args.ocr_engine)
 
     pages_payload: list[dict[str, Any]] = []
@@ -1060,7 +1086,7 @@ def main() -> None:
         if assets_dir is not None:
             img_name = f"page-{pno:03d}.{ext}"
             (assets_dir / img_name).write_bytes(img_bytes)
-            img_src = f"{assets_rel_prefix}/{img_name}"
+            img_src = to_asset_url(assets_rel_prefix, img_name)
         else:
             img_src = f"data:{mime};base64," + base64.b64encode(img_bytes).decode("ascii")
 
@@ -1108,13 +1134,17 @@ def main() -> None:
 
     glossary: dict[str, dict[str, str]] = {}
     if args.translations_json:
-        glossary = apply_translations_and_glossary(flat_regions, args.translations_json)
+        glossary = apply_translations_and_glossary(flat_regions, args.translations_json.expanduser())
 
     # TTS 音频合成（默认 edge-tts，带逐词毫秒级时间轴）
     synthesized_count = 0
     if args.tts != "web" and flat_regions:
         print(f"正在通过 {args.tts} 合成 {len(flat_regions)} 条热区音频...")
         if args.tts == "edge":
+            if sys.platform == "win32" and hasattr(asyncio, "WindowsSelectorEventLoopPolicy"):
+                asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+            if assets_dir is not None:
+                ensure_dir(assets_dir / "audio")
             primary_res, trans_res = asyncio.run(
                 synthesize_edge_tts_with_timings(flat_regions, args.voice, args.zh_voice, args.bilingual)
             )
