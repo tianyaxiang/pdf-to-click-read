@@ -8,7 +8,7 @@ description: Turn any digital or scanned PDF (picture books, two-column textbook
 ## 核心原则（Agent 必须遵守）
 
 - **零门槛托管**：绝不要求用户自己敲命令、装依赖或手写 JSON 配置文件。用户只需提供 PDF（以及自然语言偏好），其余一切由你自动完成。
-- **跨平台自适应**：自动适配当前系统（macOS 或 Windows）。优先使用 `uv run`（自动管理隔离环境与内置 `pymupdf`、`edge-tts`）；若无 `uv`，回退到 `python3`（macOS）或 `py`（Windows）。
+- **跨平台自适应**：自动适配当前系统（macOS 或 Windows）。优先使用 `uv run`（自动管理隔离环境与内置 `pymupdf`、`edge-tts`、`pillow`）；若无 `uv`，回退到 `python3`（macOS）或 `py`（Windows）。
 - **说人话交付**：回复只给文件路径、网页亮点和极简操作说明（双击即可打开），不要用命令行细节打扰用户。
 
 ## 全自动执行流程
@@ -24,6 +24,7 @@ description: Turn any digital or scanned PDF (picture books, two-column textbook
   - 脚本内置**递归 XY-Cut 左右双栏识别引擎**，自动识别「顶部通栏 → 完整左栏 → 完整右栏 → 底部通栏」，无需额外参数即可处理双栏教材与跨页绘本；
   - 绘本、教材或用户提到「iPad / 双页 / 翻书」时，自动加 `--spread`。
 - **热区粒度**：绘本对话、单词卡或按行排版加 `--granularity line`；一般教材/读物默认 `sentence`。
+- **底图自动压缩**：默认启用 WebP 深度压缩（`quality=76`、最长边 `≤1600px`，比原 JPEG 缩小约 50%–70%，且不影响 200 DPI 独立 OCR 精度）；若用户提到「文件再小一点 / 方便发微信 / 省流量 / 极致压缩」，自动加 `--image-quality 60 --max-image-dim 1200`。
 
 ### 2. 处理扫描件 / 绘本图片 PDF
 - 脚本默认 `--ocr auto`；若探测到任何页面缺少原生文字层（纯图片扫描件/绘本），**立即自动附加 `--with rapidocr-onnxruntime`** 重跑（内置 PaddleOCR PP-OCRv4，macOS 与 Windows 均自动免配置生效，绝不让用户装 Poppler 或 Tesseract）。

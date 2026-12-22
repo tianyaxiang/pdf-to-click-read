@@ -6,6 +6,7 @@
 - **Natural neural voice by default (`edge-tts`)**: Pre-synthesizes smooth Microsoft neural audio with millisecond word-level karaoke highlighting, working reliably across desktop, iPad, and mobile.
 - **Dedicated reading-app UI**: Eye-care warm paper / light / dark themes, realistic two-page spread with book-spine shading, floating page arrows, and a clean bottom player dock.
 - **Accurate two-column detection**: Built-in recursive XY-Cut column engine handles full-width headers/footers plus two-column body text cleanly on both digital and scanned PDFs.
+- **Smart WebP image compression**: Automatically encodes crisp WebP page images (`quality=76`, max dimension `1600px`)—cutting image size by ~55–70% vs. standard JPEG while keeping a separate 200 DPI pass for OCR accuracy.
 - **Works on macOS & Windows**: Pure prebuilt wheels—no Poppler or Tesseract required. MIT Licensed.
 
 ---
@@ -36,6 +37,8 @@ Copy and adapt any of these prompts:
   > "This is a scanned two-column textbook PDF—auto-OCR it and generate a click-to-read webpage keeping the original page images."
 - **Preview specific pages first**:
   > "Turn only pages 1–5 of this PDF into a click-to-read webpage."
+- **Compact file size for mobile sharing**:
+  > "Convert this PDF into a click-to-read webpage and compress the page images further for easy sharing."
 - **Instant offline single-file preview (Web Speech API)**:
   > "Convert this PDF into a lightweight offline click-to-read HTML using browser speech."
 
@@ -67,14 +70,17 @@ uv run --with rapidocr-onnxruntime scripts/build_click_read.py book.pdf --extrac
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --voice en-US-AriaNeural --translations-json translations.json --bilingual --spread --external-assets
 
-# 5. Fast offline single-file HTML (browser Web Speech API)
+# 5. Extra-compact WebP images (quality 60, max 1200px)
+uv run scripts/build_click_read.py book.pdf -o reader.html --image-quality 60 --max-image-dim 1200
+
+# 6. Fast offline single-file HTML (browser Web Speech API)
 uv run scripts/build_click_read.py book.pdf -o reader.html --tts web
 
-# 6. Self-hosted OpenAI-compatible Kokoro TTS
+# 7. Self-hosted OpenAI-compatible Kokoro TTS
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --tts kokoro --kokoro-url http://127.0.0.1:8880/v1/audio/speech --voice af_heart --external-assets
 
-# 7. Automated quality check
+# 8. Automated quality check
 python3 scripts/validate_reader.py reader.html   # Windows: py scripts/validate_reader.py reader.html
 ```
 

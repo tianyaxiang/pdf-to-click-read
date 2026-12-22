@@ -4,6 +4,7 @@
 # dependencies = [
 #   "pymupdf>=1.24.0",
 #   "edge-tts>=6.1.0",
+#   "pillow>=10.0.0",
 # ]
 # ///
 """
@@ -23,6 +24,7 @@ import argparse
 import asyncio
 import base64
 import html
+import io
 import json
 import re
 import sys
@@ -701,19 +703,40 @@ class OCREngine:
         return lines
 
 
-def render_page_image(page: fitz.Page, dpi: int, fmt: str) -> tuple[bytes, str, str, int, int]:
+def render_page_image(
+    page: fitz.Page,
+    dpi: int,
+    fmt: str,
+    quality: int = 76,
+    max_dim: int = 1600,
+) -> tuple[bytes, str, str, int, int]:
     zoom = dpi / 72.0
+    if max_dim > 0:
+        max_side = max(float(page.rect.width), float(page.rect.height), 1.0)
+        zoom = min(zoom, max_dim / max_side)
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     pw, ph = int(pix.width), int(pix.height)
+    q = max(35, min(95, int(quality)))
     target = fmt.lower()
-    if target == "webp":
-        try:
-            return pix.tobytes("webp", jpg_quality=85), "image/webp", "webp", pw, ph
-        except Exception:
-            target = "jpeg"
-    if target in ("jpg", "jpeg"):
-        return pix.tobytes("jpeg", jpg_quality=86), "image/jpeg", "jpg", pw, ph
-    return pix.tobytes("png"), "image/png", "png", pw, ph
+
+    try:
+        from PIL import Image  # type: ignore
+
+        img = Image.frombytes("RGB", (pw, ph), pix.samples)
+        buf = io.BytesIO()
+        if target == "webp":
+            img.save(buf, format="WEBP", quality=q, method=6)
+            return buf.getvalue(), "image/webp", "webp", pw, ph
+        if target in ("jpg", "jpeg"):
+            img.save(buf, format="JPEG", quality=q, optimize=True, progressive=True)
+            return buf.getvalue(), "image/jpeg", "jpg", pw, ph
+        img.save(buf, format="PNG", optimize=True)
+        return buf.getvalue(), "image/png", "png", pw, ph
+    except Exception:
+        # 未安装 Pillow 时平滑回退到 PyMuPDF 原生 JPEG / PNG
+        if target in ("webp", "jpg", "jpeg"):
+            return pix.tobytes("jpeg", jpg_quality=q), "image/jpeg", "jpg", pw, ph
+        return pix.tobytes("png"), "image/png", "png", pw, ph
 
 
 def load_external_regions(json_path: Path, page_sizes: dict[int, tuple[float, float]]) -> dict[int, list[dict[str, Any]]]:
@@ -920,8 +943,10 @@ def main() -> None:
     parser.add_argument("-o", "--output", type=Path, default=None, help="输出 HTML 文件路径")
     parser.add_argument("--title", type=str, default=None, help="网页显示书名")
     parser.add_argument("--granularity", choices=["sentence", "line"], default="sentence", help="热区聚合粒度")
-    parser.add_argument("--dpi", type=int, default=150, help="页面渲染清晰度 DPI（默认 150）")
-    parser.add_argument("--image-format", choices=["webp", "jpeg", "png"], default="webp", help="底图格式")
+    parser.add_argument("--dpi", type=int, default=144, help="页面渲染清晰度 DPI（默认 144）")
+    parser.add_argument("--image-format", choices=["webp", "jpeg", "png"], default="webp", help="底图压缩格式（默认 webp）")
+    parser.add_argument("--image-quality", type=int, default=76, help="底图压缩质量 35-95（默认 76，越小体积越小）")
+    parser.add_argument("--max-image-dim", type=int, default=1600, help="底图最长边像素上限（默认 1600，0 为不限制）")
     parser.add_argument("--pages", type=str, default=None, help="页码范围，如 1-5,8")
     parser.add_argument("--lang", type=str, default="auto", help="默认朗读语言（auto / en-US / zh-CN 等）")
     parser.add_argument("--ocr", choices=["auto", "always", "off"], default="auto", help="扫描件自动 OCR 策略")
@@ -958,7 +983,7 @@ def main() -> None:
     if args.export_pages_only:
         args.export_pages_only.mkdir(parents=True, exist_ok=True)
         for p_idx in page_indices:
-            img_bytes, _, _, _, _ = render_page_image(doc[p_idx], args.dpi, "png")
+            img_bytes, _, _, _, _ = render_page_image(doc[p_idx], args.dpi, "png", max_dim=0)
             (args.export_pages_only / f"page-{p_idx + 1:03d}.png").write_bytes(img_bytes)
         print(f"已导出 {len(page_indices)} 页 PNG 至 {args.export_pages_only}")
         return
@@ -974,7 +999,7 @@ def main() -> None:
             pno = p_idx + 1
             regs = [] if args.ocr == "always" else extract_native_page_regions(page, args.granularity, args.lang)
             if not regs and args.ocr in ("auto", "always"):
-                ocr_png, _, _, ow, oh = render_page_image(page, max(args.dpi, 200), "png")
+                ocr_png, _, _, ow, oh = render_page_image(page, max(args.dpi, 200), "png", max_dim=0)
                 try:
                     ocr_lines = ocr_engine_tmp.recognize_lines(ocr_png, ow, oh)
                     regs = group_lines_to_regions(ocr_lines, None, float(ow), float(oh), args.granularity, args.lang)
@@ -1016,11 +1041,21 @@ def main() -> None:
     ocr_pages: list[int] = []
     empty_pages: list[int] = []
 
+    total_img_bytes = 0
+    actual_img_ext = args.image_format
     global_id = 1
     for p_idx in page_indices:
         page = doc[p_idx]
         pno = p_idx + 1
-        img_bytes, mime, ext, img_w, img_h = render_page_image(page, args.dpi, args.image_format)
+        img_bytes, mime, ext, img_w, img_h = render_page_image(
+            page,
+            args.dpi,
+            args.image_format,
+            quality=args.image_quality,
+            max_dim=args.max_image_dim,
+        )
+        total_img_bytes += len(img_bytes)
+        actual_img_ext = ext
 
         if assets_dir is not None:
             img_name = f"page-{pno:03d}.{ext}"
@@ -1036,7 +1071,7 @@ def main() -> None:
         else:
             regions = [] if args.ocr == "always" else extract_native_page_regions(page, args.granularity, args.lang)
             if not regions and args.ocr in ("auto", "always"):
-                ocr_png, _, _, ocr_w, ocr_h = render_page_image(page, max(args.dpi, 200), "png")
+                ocr_png, _, _, ocr_w, ocr_h = render_page_image(page, max(args.dpi, 200), "png", max_dim=0)
                 try:
                     ocr_lines = ocr_engine.recognize_lines(ocr_png, ocr_w, ocr_h)
                     regions = group_lines_to_regions(ocr_lines, None, float(ocr_w), float(ocr_h), args.granularity, args.lang)
@@ -1133,10 +1168,16 @@ def main() -> None:
     output_html.write_text(final_html, encoding="utf-8")
 
     size_kb = output_html.stat().st_size / 1024.0
+    img_total_kb = total_img_bytes / 1024.0
+    img_avg_kb = img_total_kb / max(1, len(pages_payload))
     print(f"生成完成: {output_html} ({size_kb:.1f} KB)")
     print(
         f"  页数: {len(pages_payload)} | 句热区: {len(flat_regions)} | 词热区: {total_words} | "
         f"TTS: {args.tts} (已合成 {synthesized_count}/{len(flat_regions)})"
+    )
+    print(
+        f"  底图压缩: {actual_img_ext} (q={args.image_quality}, max={args.max_image_dim}px) | "
+        f"图片总计 {img_total_kb:.1f} KB (均 {img_avg_kb:.1f} KB/页)"
     )
     if ocr_pages:
         print(f"  OCR 自动识别页: {ocr_pages} (引擎: {ocr_engine._mode})")

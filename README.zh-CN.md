@@ -6,6 +6,7 @@
 - **默认自然人声 + 逐词高亮**：默认内置微软神经语音（`edge-tts`），自带毫秒级逐词时间轴，手机、iPad 和电脑都能稳稳出声。
 - **专业点读软件界面**：护眼暖纸 / 纯净浅灰 / 暗夜三主题、仿真双页精装书脊、悬浮翻页键与底部点读播放舱。
 - **精准识别左右双栏**：内置递归 XY-Cut 分栏引擎，电子版与扫描件双栏教材都能按「先左栏后右栏」准确排序，不串行、不乱序。
+- **内置高压缩 WebP 底图**：自动将页面压缩为高清 WebP（默认体积比传统 JPEG 减少约 55%–70%，且不牺牲扫描件 OCR 识别精度），网页更轻、打开更快。
 - **macOS & Windows 通用**：纯预编译依赖自动运行，无需折腾 Poppler 或 Tesseract，MIT 免费开源。
 
 ---
@@ -36,6 +37,8 @@ npx skills add tianyaxiang/pdf-to-click-read
   > 「这是一个扫描版双栏教材 PDF，帮我自动识别文字并做成原图点读网页」
 - **只转其中几页试看**：
   > 「帮我先把这个 PDF 的第 1 到 5 页做成点读网页看看效果」
+- **发微信 / 极致小体积**：
+  > 「把这个 PDF 做成点读网页，图片帮我压缩小一点，方便发到微信里直接看」
 - **纯离线快速预览（不联网合成音频）**：
   > 「用浏览器自带语音快速把这个 PDF 转成单个离线点读 HTML」
 
@@ -66,14 +69,17 @@ uv run --with rapidocr-onnxruntime scripts/build_click_read.py scanned.pdf -o di
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --voice en-US-AriaNeural --translations-json translations.json --bilingual --spread --external-assets
 
-# 4. 极速纯离线单文件（切换为浏览器 Web Speech API，不联网）
+# 4. 极致轻量压缩（WebP 质量 60 + 限制最长边 1200px，适合长绘本或微信分享）
+uv run scripts/build_click_read.py book.pdf -o reader.html --image-quality 60 --max-image-dim 1200
+
+# 5. 极速纯离线单文件（切换为浏览器 Web Speech API，不联网）
 uv run scripts/build_click_read.py book.pdf -o reader.html --tts web
 
-# 5. 对接自建 OpenAI 兼容 Kokoro TTS 服务
+# 6. 对接自建 OpenAI 兼容 Kokoro TTS 服务
 uv run scripts/build_click_read.py book.pdf -o dist/index.html \
   --tts kokoro --kokoro-url http://127.0.0.1:8880/v1/audio/speech --voice af_heart --external-assets
 
-# 6. 自动化质量校验
+# 7. 自动化质量校验
 python3 scripts/validate_reader.py reader.html   # Windows 用 py scripts/validate_reader.py reader.html
 ```
 
